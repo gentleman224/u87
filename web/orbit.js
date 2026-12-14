@@ -221,6 +221,7 @@
       const demoBadge = $('.orbit-demo-badge');
       const expandEl = $('.orbit-expand');
       const hintEl = $('.orbit-hint');
+      if (hintEl) setTimeout(() => { hintEl.dataset.dismissed = '1'; }, 6500);
       const stage = $('.orbit-stage');
 
       const reducedMotionQuery = matchMedia('(prefers-reduced-motion: reduce)');
@@ -240,6 +241,8 @@
       let zoom = 1.0;
       let targetZoom = 1.0;
       let panX = 0;
+      let fieldWidth = 0;
+      let framing = 1;
       let panY = 0;
       let velocity = 0;
       let tiltVelocity = 0;
@@ -305,7 +308,19 @@
         sinPitch = Math.sin(pitch);
         cosPitch = Math.cos(pitch);
         // Scale orbits to fill ~65% of sky height, leaving vast breathing room around the edges
-        baseScale = Math.min(w / 5.4, h / 3.9) * zoom * 9.0;
+        // Keep the projected system and its labels clear of the standalone telemetry rail.
+        fieldWidth = options.standalone && innerWidth > 760 && innerHeight > 520 ? w - 250 : w;
+        baseScale = Math.min(fieldWidth / 4.25, h / 3.9) * 9.0;
+        // Ease back after close passes. Compute the fit before applying manual zoom.
+        let fit = 1;
+        for (const id of BODY_IDS) {
+          const p = project(getBodyPos(id), w, h);
+          const dx = Math.abs(p.x - fieldWidth / 2 - panX);
+          const dy = Math.abs(p.y - h * .49 - panY);
+          fit = Math.min(fit, fieldWidth * .43 / Math.max(1, dx), h * .38 / Math.max(1, dy));
+        }
+        framing += (fit - framing) * (fit < framing ? .28 : .015);
+        baseScale *= framing * zoom;
       }
 
       function project(v, w, h) {
@@ -317,7 +332,7 @@
         const persp = 9.0 + cz;
         const scale = persp > 0.8 ? baseScale / persp : baseScale / 0.8;
         return {
-          x: w * 0.5 + panX + cx * scale,
+          x: fieldWidth * 0.5 + panX + cx * scale,
           y: h * 0.49 + panY - cy * scale,
           z: cz,
           scale,
@@ -331,7 +346,7 @@
         const cz = vy * sinPitch + z1 * cosPitch;
         const persp = 9.0 + cz;
         const scale = persp > 0.8 ? baseScale / persp : baseScale / 0.8;
-        projX[idx] = w * 0.5 + panX + cx * scale;
+        projX[idx] = fieldWidth * 0.5 + panX + cx * scale;
         projY[idx] = h * 0.49 + panY - cy * scale;
         projZ[idx] = cz;
       }
@@ -372,6 +387,20 @@
         band.addColorStop(1, 'rgba(180, 198, 224, 0)');
         c.fillStyle = band;
         c.fillRect(-w, -h * 0.4, w * 2, h * 0.8);
+        c.restore();
+
+        // Fine, fixed photographic grain behind the moving parallax layers.
+        // Sample only when the cached sky is resized, never in the animation loop.
+        const random = mulberry32(8701);
+        c.save();
+        c.fillStyle = '#e1e7ef';
+        for (let i = 0; i < w * h / 1700; i++) {
+          const radius = 0.35 + random() ** 3 * 0.58;
+          c.globalAlpha = 0.1 + random() ** 2 * 0.35;
+          c.beginPath();
+          c.arc(random() * w, random() * h, radius, 0, Math.PI * 2);
+          c.fill();
+        }
         c.restore();
 
         // Subtle optical vignette around the observatory rim
@@ -959,8 +988,8 @@
         const placed = [];
         const ARM = 18;
         const DIAG = Math.round(ARM * 0.7071); // ~13px
-        const topSafe = 54;
-        const bottomSafe = 66;
+        const topSafe = w <= 760 ? 76 : 62;
+        const bottomSafe = w <= 550 ? 94 : 66;
 
         ctx.save();
         for (const id of ['hub', 'advisor', 'executor']) {
@@ -971,7 +1000,9 @@
           const isFocused = !focus || focus === id;
 
           // Candidate 45° placements: upper-right, upper-left, lower-right, lower-left
-          const preferLeft = p.x > w * 0.64;
+          // Point labels away from the crowded barycenter. Keep a dead band
+          // to prevent repeated flips while a star hovers near the meridian.
+          const preferLeft = p.x < fieldWidth * (lastNodePos[id].side === 'left' ? .53 : .47);
           const rStart = p.coreR + 5;
           const candidates = [
             { side: 'right', dx: 1, dy: -1, x: p.x + rStart + DIAG + 6, y: p.y - rStart - DIAG - lh * 0.5 },
@@ -979,6 +1010,10 @@
             { side: 'right', dx: 1, dy: 1, x: p.x + rStart + DIAG + 6, y: p.y + rStart + DIAG - lh * 0.5 },
             { side: 'left', dx: -1, dy: 1, x: p.x - rStart - DIAG - 6 - lw, y: p.y + rStart + DIAG - lh * 0.5 },
           ];
+          if (p.y > h * .55) {
+            [candidates[0], candidates[2]] = [candidates[2], candidates[0]];
+            [candidates[1], candidates[3]] = [candidates[3], candidates[1]];
+          }
           if (preferLeft) {
             [candidates[0], candidates[1]] = [candidates[1], candidates[0]];
             [candidates[2], candidates[3]] = [candidates[3], candidates[2]];
@@ -988,7 +1023,7 @@
           let tx = 14, ty = topSafe, bestScore = Infinity;
 
           for (const c of candidates) {
-            const x = Math.round(Math.max(14, Math.min(w - lw - 14, c.x)) * 2) / 2;
+            const x = Math.round(Math.max(14, Math.min(fieldWidth - lw - 14, c.x)) * 2) / 2;
             const y = Math.round(Math.max(topSafe, Math.min(h - lh - bottomSafe, c.y)) * 2) / 2;
             const hitsLabel = placed.some(box => x < box.right + 10 && x + lw + 10 > box.x && y < box.bottom + 8 && y + lh + 8 > box.y);
             const hitsStar = projectedStars.some(q => x < q.x + q.coreR + 14 && x + lw > q.x - q.coreR - 14 && y < q.y + q.coreR + 14 && y + lh > q.y - q.coreR - 14);
@@ -1382,7 +1417,7 @@
           if (hit) {
             choose(hit);
           } else if (e.shiftKey && physics) {
-            const gx = ((mx / rect.width) - 0.5) * 3.0;
+            const gx = ((mx / fieldWidth) - 0.5) * 3.0;
             const gz = ((my / rect.height) - 0.5) * 3.0;
             physics.perturb(gx, gz, 1.0);
             renderLabels();
@@ -1515,6 +1550,7 @@
       if (typeof reducedMotionQuery.addEventListener === 'function') {
         reducedMotionQuery.addEventListener('change', e => { reducedMotion = e.matches; });
       }
+      document.fonts?.ready.then(measureNodeSizes);
       window.addEventListener('tribody-lang', renderLabels);
 
       window.addEventListener('focus', () => { windowFocused = true; invalidate(); });

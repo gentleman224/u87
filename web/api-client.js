@@ -83,22 +83,24 @@
   }
 
   async function saveStrategy(strategy) {
-    // 1. Always persist extended frontend strategy draft locally
-    try {
-      localStorage.setItem(STRATEGY_LOCAL_KEY, JSON.stringify(strategy));
-    } catch {}
+    // Snapshot once so edits made while the request is in flight stay unsaved.
+    strategy = structuredClone(strategy);
 
-    // 2. Try dedicated Codex backend endpoint if already implemented; fall back to /api/config
+    // Fall back only if the dedicated strategy endpoint does not exist.
     try {
-      return await request('/api/strategy', {
+      const result = await request('/api/strategy', {
         method: 'POST',
         body: JSON.stringify(strategy),
       });
+      try { localStorage.setItem(STRATEGY_LOCAL_KEY, JSON.stringify(strategy)); } catch {}
+      return result;
     } catch (err) {
       if (err.status !== 404) throw err;
     }
 
-    // 3. Persist supported routing thresholds directly to live backend /api/config
+    // A draft is the only copy of the matrix on legacy servers. Fail before
+    // touching thresholds if the browser cannot store that draft.
+    localStorage.setItem(STRATEGY_LOCAL_KEY, JSON.stringify(strategy));
     const patch = {
       routing: {
         hub_thin_threshold_pct: Number(strategy.thresholds.hub_thin_threshold_pct),

@@ -27,6 +27,7 @@
       const res = await fetch(`/api/state?lang=${encodeURIComponent(i18n.getLang())}`, { cache: 'no-store' });
       const data = await res.json();
       const lang = i18n.getLang();
+      document.getElementById('widgetDemo').hidden = !data.is_demo;
       const roles = data.config?.roles || {};
       const pending = (data.decisions || []).filter(d => d.status === 'pending');
       const running = (data.tasks || []).filter(tk => tk.status === 'in_progress' || tk.status === 'review');
@@ -56,7 +57,7 @@
       document.getElementById('widgetTasks').innerHTML = running.length
         ? running.slice(0, 4).map(tk => {
             const color = starColor(roles[tk.owner]?.color);
-            const pct = Math.max(8, Math.min(100, Number(tk.progress) || 50));
+            const pct = Math.max(0, Math.min(100, Number(tk.progress) || 0));
             return `<div class="popover-task-row" style="--row-color:${esc(color)}"><i class="charge-bg" style="width:${pct}%"></i><span class="popover-task-title">${esc(tk.title)}</span><b class="popover-task-pct">${pct}%</b></div>`;
           }).join('')
         : `<p class="empty-note">${t('popoverNoTasks')}</p>`;

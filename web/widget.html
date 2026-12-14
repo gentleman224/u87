@@ -4,32 +4,37 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>TriBody — 迷你监工小窗</title>
+  <title>三体 · 夜观速览</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon-512.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600&text=%E4%B8%89%E4%BD%93&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
   <script src="/i18n.js" defer></script>
   <script src="/widget.js" defer></script>
 </head>
 <body class="widget-mode">
   <main class="widget-card">
-    <div class="menubar-popover-head">
+    <header class="menubar-popover-head">
       <div class="brand-group">
-        <img src="/favicon.svg" alt="" class="brand-icon" style="width:20px;height:20px">
+        <img src="/favicon.svg" alt="" class="brand-icon">
         <strong id="widgetStatus">TriBody</strong>
+        <small id="widgetDemo" hidden>DEMO</small>
       </div>
       <time id="widgetUpdated"></time>
-    </div>
+    </header>
     <div id="widgetRings" class="popover-rings"></div>
     <div id="widgetDecision" class="popover-section" hidden></div>
     <div id="widgetTasks" class="popover-section"></div>
-    <p id="widgetRoute" class="empty-note" style="margin:8px 0 0;line-height:1.45"></p>
-    <div class="menubar-popover-foot">
+    <p id="widgetRoute" class="empty-note"></p>
+    <footer class="menubar-popover-foot">
       <a class="nav-link" href="/" target="_blank" rel="noopener" data-i18n="tabOverview">Cockpit</a>
       <a class="nav-link" href="/orbit" target="_blank" rel="noopener" data-i18n="btnOrbitFull">3D Orbit ↗</a>
       <button type="button" id="widgetRefresh" data-i18n="btnRefresh">Refresh</button>
-    </div>
+    </footer>
   </main>
 </body>
 </html>

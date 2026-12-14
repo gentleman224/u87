@@ -231,6 +231,9 @@
     const roles = state?.config?.roles || {};
     const ro = !!state?.read_only_client;
 
+    $('menuBarBtn').setAttribute('aria-label', nodes.map(n =>
+      n.name + ' ' + (typeof n.remaining_pct === 'number' ? Math.round(n.remaining_pct) + '%' : '—')
+    ).join(', '));
     $('menuBarSummary').innerHTML = nodes.map(n => {
       const pct = typeof n.remaining_pct === 'number' ? `${Math.round(n.remaining_pct)}%` : '—';
       return `<span class="menubar-mini-dot"><i style="background:${esc(starColor(n.color))}"></i>${pct}</span>`;
@@ -277,7 +280,7 @@
     $('popoverTasks').innerHTML = running.length
       ? running.slice(0, 5).map(tk => {
           const color = starColor(roles[tk.owner]?.color);
-          const pct = Math.max(8, Math.min(100, Number(tk.progress) || 50));
+          const pct = Math.max(0, Math.min(100, Number(tk.progress) || 0));
           return `
             <button type="button" class="popover-task-row" style="--row-color:${esc(color)}" data-inspect-task="${esc(tk.task_id)}">
               <i class="charge-bg" style="width:${pct}%"></i>
@@ -371,7 +374,7 @@
     $('tasksList').innerHTML = tasks.map(task => {
       const rInfo = roles[task.owner] || {};
       const color = starColor(rInfo.color);
-      const pct = Math.max(0, Math.min(100, Number(task.progress) || 50));
+      const pct = Math.max(0, Math.min(100, Number(task.progress) || 0));
       const canMutate = !ro && !state.is_demo && task.status !== 'done';
 
       return `
@@ -486,8 +489,12 @@
     const demoBtn = $('demoToggle');
     const isDemo = !!state?.is_demo;
     const ro = !!state?.read_only_client;
-    if (pill) pill.dataset.mode = isDemo ? 'demo' : 'live';
-    if ($('statusText')) $('statusText').textContent = isDemo ? t('statusDemo') : t('statusLive');
+    if (pill) {
+      pill.dataset.mode = isDemo ? 'demo' : 'live';
+      pill.setAttribute('aria-pressed', String(!isDemo));
+      pill.disabled = ro || !isDemo;
+    }
+    if ($('statusText')) $('statusText').textContent = t('statusLive');
     if ($('readOnlyPill')) $('readOnlyPill').hidden = !ro;
     if ($('newTaskBtn')) $('newTaskBtn').hidden = ro;
     if (demoBtn) {
@@ -498,6 +505,8 @@
   }
 
   function renderAll() {
+    const readouts = '#quotaGrid .ring-center, #tasksList .badge';
+    const before = [...document.querySelectorAll(readouts)].map(el => el.textContent);
     renderStatusBar();
     renderRouting();
     renderAntigravity();
@@ -506,6 +515,11 @@
     renderDecisions();
     renderFilters();
     renderTasks();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.querySelectorAll(readouts).forEach((el, i) => {
+        if (before[i] && before[i] !== el.textContent) el.animate({ opacity: [.35, 1] }, 200);
+      });
+    }
     renderFeeds();
     renderRoleCustomizer();
     orbitScene.update(state?.orbit);
@@ -638,14 +652,16 @@
       ['> Toggle Menu-Bar HUD (M)', () => toggleMenuBar()],
       ['> Toggle Demo / Live Mode (D)', () => $('demoToggle').click()],
       ['> Switch Theme (T)', () => $('themeBtn').click()],
+      ['> 中文 / English', () => i18n.setLang(i18n.getLang() === 'zh' ? 'en' : 'zh')],
+      ['> Refresh (R)', () => $('refreshBtn').click()],
       ['> Open iPad / LAN Supervision', () => openLanModal()],
       ['> Open Fullscreen 3D Observatory', () => window.open('/orbit', '_blank')],
       ...($('popoverCalibrate').hidden ? [] : [['> Calibrate Role Quota', () => $('quotaDialog').showModal()]]),
       ['> New Task (N)', () => $('newTaskDialog').showModal()],
     ];
     const tasks = (state?.tasks || []).map(tk => [`${tk.task_id} · ${tk.title}`, () => openTaskDetail(tk.task_id)]);
-    const pool = isAction ? actions : [...tasks, ...actions];
-    cmdItems = pool.filter(([label]) => !needle || label.toLowerCase().includes(needle)).slice(0, 12);
+    const pool = isAction ? actions : [...actions, ...tasks];
+    cmdItems = pool.filter(([label]) => !needle || label.toLowerCase().includes(needle)).slice(0, 40);
     $('cmdResults').innerHTML = cmdItems.length
       ? cmdItems.map(([label], idx) => `<button type="button" data-cmd-idx="${idx}">${esc(label)}</button>`).join('')
       : `<p class="empty-note">${t('cmdNoMatch')}</p>`;
@@ -747,6 +763,9 @@
       toggle.disabled = false;
     }
   };
+  $('statusPill').onclick = () => {
+    if (state?.is_demo) $('demoToggle').click();
+  };
   $('demoToggle').onclick = async () => {
     try {
       await api('/api/demo/toggle', { method: 'POST', body: JSON.stringify({ enabled: !state?.is_demo }) });
@@ -757,6 +776,7 @@
   document.querySelectorAll('[data-tab]').forEach(btn => {
     btn.onclick = () => {
       activeTab = btn.dataset.tab;
+      window.scrollTo(0, 0);
       document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === activeTab)));
       ['overview', 'strategy', 'usage', 'setup'].forEach(name => { $(`tab-${name}`).hidden = name !== activeTab; });
       if (activeTab === 'usage') loadTokens();

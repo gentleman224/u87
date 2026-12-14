@@ -210,7 +210,7 @@
                     <strong>${t('reviewRule3Title')}</strong>
                     <small>${t('reviewRule3Desc')}</small>
                   </div>
-                  <span class="review-chain">Rework ≥ ${policy.mutual_review.rework_stop_limit} → ${esc(roleName('advisor'))}</span>
+                  <span class="review-chain">Rework ≥ <span id="reworkLimit">${policy.mutual_review.rework_stop_limit}</span> → ${esc(roleName('advisor'))}</span>
                 </div>
               </div>
 
@@ -272,10 +272,21 @@
           </details>
         `;
 
+        container.querySelectorAll('input[type=range]').forEach(input => {
+          input.setAttribute('aria-label', input.previousElementSibling.querySelector('span').textContent);
+        });
+        for (const select of container.querySelectorAll('.matrix-table select')) {
+          const row = select.closest('tr');
+          const col = select.closest('td').cellIndex;
+          select.setAttribute('aria-label', row.cells[0].textContent + ' · ' +
+            container.querySelector('thead tr').cells[col].textContent);
+        }
         bind();
       }
 
       function updatePreview() {
+        policy.preset = 'custom';
+        container.querySelector('[data-preset][aria-pressed=true]')?.setAttribute('aria-pressed', 'false');
         const el = container.querySelector('#strategyContractPreview');
         if (el) el.value = JSON.stringify(policy, null, 2);
       }
@@ -331,6 +342,7 @@
             if (item) item.style.setProperty('--pct', sliderPct(inp.value, Number(inp.min), Number(inp.max)));
             const out = container.querySelector('#outRework');
             if (out) out.textContent = inp.value;
+            container.querySelector('#reworkLimit').textContent = inp.value;
             updatePreview();
           };
         });
@@ -350,8 +362,8 @@
           saveBtn.onclick = async () => {
             saveBtn.disabled = true;
             try {
-              await api.saveStrategy(policy);
-              onToast?.(t('strategySaved'));
+              const result = await api.saveStrategy(policy);
+              onToast?.(t(result.persisted_to === 'config+local' ? 'strategyDraftSaved' : 'strategySaved'));
               onSaved?.();
             } catch (e) {
               onToast?.(e.message || 'Error');
@@ -364,12 +376,15 @@
 
       return {
         update(state) {
+          // Telemetry refreshes must not replace focused controls or close the contract.
           const isFirst = !currentState;
+          const changed = isFirst || currentState.read_only_client !== state.read_only_client
+            || JSON.stringify(currentState.config?.roles) !== JSON.stringify(state.config?.roles);
           currentState = state;
           if (isFirst && state?.config) {
             policy = api.loadLocalStrategy(state.config);
           }
-          if (!container.hidden || isFirst) render();
+          if (changed) render();
         },
         rerender() {
           render();

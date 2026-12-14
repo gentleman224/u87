@@ -32,7 +32,7 @@
     [-0.93240737, -0.86473146],
   ];
   const FIG8_SCALE = 1.46;
-  const FIG8_TILT = 0.42;
+  const FIG8_TILT = -1.10; // Present the orbit plane to the default camera.
   const FIG8_COS_T = Math.cos(FIG8_TILT);
   const FIG8_SIN_T = Math.sin(FIG8_TILT);
   const FIG8_PERIOD = 6.32591398 * Math.pow(FIG8_SCALE, 1.5);
@@ -68,7 +68,8 @@
     let chaosIndex = 0.46;
     let minDistance = 1.4;
     let timeScale = 1.0;
-    let stableBlend = 0; // smooth transition into genuine C-M Figure-8
+    let capture = null;
+    let figureTime = 0;
     let activeLinks = [];
     const waves = [];
 
@@ -78,11 +79,12 @@
       advisor: makeBody('advisor', 1.08, 0.2, 0.56),
     };
 
-    // Reference ghost state for true Chenciner-Montgomery Figure-8 secular stabilization
+    // Independent equal-mass state for the Chenciner-Montgomery orbit
     const fig8RefPos = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
     const fig8RefVel = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
 
     function initFig8Reference() {
+      figureTime = 0;
       const vScale = 1.0 / Math.sqrt(FIG8_SCALE);
       for (let i = 0; i < 3; i++) {
         const px = FIG8_POS[i][0] * FIG8_SCALE;
@@ -103,7 +105,7 @@
             const dx = ps[j][0] - ps[i][0];
             const dy = ps[j][1] - ps[i][1];
             const dz = ps[j][2] - ps[i][2];
-            const r2 = dx * dx + dy * dy + dz * dz + 1e-6;
+            const r2 = dx * dx + dy * dy + dz * dz;
             const inv = 1.0 / (r2 * Math.sqrt(r2));
             a[i][0] += dx * inv; a[i][1] += dy * inv; a[i][2] += dz * inv;
             a[j][0] -= dx * inv; a[j][1] -= dy * inv; a[j][2] -= dz * inv;
@@ -188,7 +190,7 @@
       bodies.advisor.vel = [-0.06, -0.44, 0.16];
 
       timeScale = 1.0;
-      stableBlend = 0;
+      capture = null;
       normalizeMomentumAndCOM();
       clearTrails();
       prewarm(6.6);
@@ -201,7 +203,7 @@
         bodies[id].vel = fig8RefVel[i].slice();
       });
       timeScale = 1.0;
-      stableBlend = 0;
+      capture = null;
       normalizeMomentumAndCOM();
       clearTrails();
       prewarm(FIG8_PERIOD * 0.88);
@@ -215,7 +217,7 @@
       bodies.advisor.pos = [0.0, 0.02, 0.0];
       bodies.advisor.vel = [0.0, 0.0, 0.0];
       timeScale = 1.0;
-      stableBlend = 0;
+      capture = null;
       clearTrails();
       prewarm(2.6);
     }
@@ -253,30 +255,6 @@
           acc[i][0] = (tg[0] - p[0]) * 3.1 - v[0] * 2.4;
           acc[i][1] = (tg[1] - p[1]) * 3.1 - v[1] * 2.4;
           acc[i][2] = (tg[2] - p[2]) * 3.1 - v[2] * 2.4;
-        }
-        return acc;
-      }
-
-      if (regime === 'stable') {
-        // Genuine Newtonian Chenciner-Montgomery Figure-8 gravity + tiny secular phase guard
-        for (let i = 0; i < 3; i++) {
-          for (let j = i + 1; j < 3; j++) {
-            const dx = positions[j][0] - positions[i][0];
-            const dy = positions[j][1] - positions[i][1];
-            const dz = positions[j][2] - positions[i][2];
-            const r2 = dx * dx + dy * dy + dz * dz + 1e-4;
-            const inv = 1.0 / (r2 * Math.sqrt(r2));
-            acc[i][0] += dx * inv; acc[i][1] += dy * inv; acc[i][2] += dz * inv;
-            acc[j][0] -= dx * inv; acc[j][1] -= dy * inv; acc[j][2] -= dz * inv;
-          }
-        }
-        // Gentle capture gain during transition, decaying to whisper-light 0.08 secular lock
-        const kp = 0.08 + stableBlend * 3.2;
-        const kd = 0.06 + stableBlend * 2.4;
-        for (let i = 0; i < 3; i++) {
-          acc[i][0] += (fig8RefPos[i][0] - positions[i][0]) * kp + (fig8RefVel[i][0] - velocities[i][0]) * kd;
-          acc[i][1] += (fig8RefPos[i][1] - positions[i][1]) * kp + (fig8RefVel[i][1] - velocities[i][1]) * kd;
-          acc[i][2] += (fig8RefPos[i][2] - positions[i][2]) * kp + (fig8RefVel[i][2] - velocities[i][2]) * kd;
         }
         return acc;
       }
@@ -346,12 +324,37 @@
 
     function rk4Step(dt) {
       if (regime === 'stable') {
-        stepFig8Reference(dt);
-        if (stableBlend > 0) {
-          stableBlend = Math.max(0, stableBlend - dt * 0.72);
+        // Only the equal-mass reference orbit is integrated. Applying unsoftened
+        // gravity to arbitrary incoming positions can eject a close pair.
+        // Re-anchor at the exact period, carrying fractional step time forward.
+        simTime += dt;
+        if (figureTime + dt >= FIG8_PERIOD) {
+          dt = figureTime + dt - FIG8_PERIOD;
+          initFig8Reference();
         }
-      }
+        stepFig8Reference(dt);
+        figureTime += dt;
 
+        // Cubic Hermite offset preserves the incoming position and velocity,
+        // then vanishes with zero derivative after the capture interval.
+        const duration = 1.35;
+        const u = Math.min(1, figureTime / duration);
+        const a = (1 + 2 * u) * (1 - u) ** 2;
+        const b = duration * u * (1 - u) ** 2;
+        const da = 6 * u * (u - 1) / duration;
+        const db = (1 - u) * (1 - 3 * u);
+        for (let i = 0; i < IDS.length; i++) {
+          const body = bodies[IDS[i]];
+          for (let k = 0; k < 3; k++) {
+            const dp = capture ? capture[i].pos[k] : 0;
+            const dv = capture ? capture[i].vel[k] : 0;
+            body.pos[k] = fig8RefPos[i][k] + a * dp + b * dv;
+            body.vel[k] = fig8RefVel[i][k] + da * dp + db * dv;
+          }
+        }
+        if (u === 1) capture = null;
+        return;
+      }
       const p0 = IDS.map(id => bodies[id].pos.slice());
       const v0 = IDS.map(id => bodies[id].vel.slice());
 
@@ -515,7 +518,10 @@
 
       if (regime === 'stable') {
         initFig8Reference();
-        stableBlend = 1.0;
+        capture = IDS.map((id, i) => ({
+          pos: bodies[id].pos.map((v, k) => v - fig8RefPos[i][k]),
+          vel: bodies[id].vel.map((v, k) => v - fig8RefVel[i][k]),
+        }));
       } else if (regime === 'chaos') {
         // Give a crisp 3D slingshot kick when releasing from alignment or figure-8
         bodies.hub.vel[0] += 0.34;

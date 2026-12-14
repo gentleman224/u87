@@ -218,13 +218,53 @@ def main() -> int:
                         assert page.locator("#barsWrap svg").count() == 1
                         checks["usage_charts"] = True
 
+                        page.click('[data-tab="strategy"]')
+                        assert page.locator(".threshold-item input[type=range]").count() == 5
+                        assert not page.locator(".contract-preview").is_visible()
+                        page.click(".contract-disclosure summary")
+                        page.locator("[data-review-key]").press("Home")
+                        with page.expect_response(lambda response: "/api/state?" in response.url) as refresh:
+                            page.click("#refreshBtn")
+                        refresh.value.finished()
+                        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+                        assert page.locator(".contract-preview").is_visible()
+                        draft = json.loads(page.locator(".contract-preview").input_value())
+                        assert draft["mutual_review"]["rework_stop_limit"] == 1
+                        assert draft["preset"] == "custom"
+                        checks["strategy_draft_controls"] = True
+
                         # 2. Standalone /orbit & /widget pages
                         orbit_page = ctx.new_page()
                         orbit_page.on("pageerror", lambda e: errors.append(f"orbit pageerror: {e}"))
                         orbit_page.goto(f"{base}/orbit?lang=en", wait_until="networkidle")
                         orbit_page.wait_for_timeout(800)
                         assert orbit_page.locator("#sideQuotas .quota-card").count() == 3
+                        assert orbit_page.evaluate("""() => {
+                          const doc = document.documentElement;
+                          return doc.scrollHeight === innerHeight && doc.scrollWidth === innerWidth;
+                        }""")
                         checks["standalone_orbit_hud"] = True
+
+                        # Exercise different close-pass phases without depending on browser frame rate.
+                        bounded = orbit_page.evaluate("""() => {
+                          const engine = window.TriBodyPhysics.createEngine();
+                          for (const delay of [25, 80, 135, 250]) {
+                            engine.setRegime('chaos');
+                            for (let i = 0; i < delay; i++) engine.step(0.02);
+                            engine.setRegime('stable');
+                            for (let i = 0; i < 1000; i++) {
+                              engine.step(0.02);
+                              if (i < 70) continue;
+                              for (const body of Object.values(engine.bodies)) {
+                                if (!(Math.hypot(...body.pos) < 1.6)) return false;
+                              }
+                              if (!(engine.getMetrics().minDistance > 0.9)) return false;
+                            }
+                          }
+                          return true;
+                        }""")
+                        assert bounded, "Figure-eight capture drifted away from the reference orbit"
+                        checks["figure_eight_capture"] = True
 
                         widget_page = ctx.new_page()
                         widget_page.on("pageerror", lambda e: errors.append(f"widget pageerror: {e}"))

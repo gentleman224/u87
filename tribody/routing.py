@@ -147,6 +147,8 @@ def evaluate_routing(
 
     def fresh_pct(role: str) -> float | None:
         q = quotas.get(role, {})
+        if q.get("source") == "codex_cli" and q.get("allowed") is not True:
+            return 0.0 if q.get("allowed") is False else None
         ts = _parse_iso(q.get("synced_at"))
         if ts is not None and abs((now - ts).total_seconds()) > stale_after:
             return None

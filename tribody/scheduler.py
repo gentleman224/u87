@@ -88,7 +88,7 @@ class Scheduler:
         capacity = availability(self.store, config, self.monitor)[role]
         if capacity["activity"] == "running":
             raise Conflict("role_busy")
-        if capacity["state"] == "low":
+        if capacity["state"] in ("low", "blocked"):
             raise Conflict("quota_low")
         workspace = body.get("workspace_id")
         if workspace is not None:

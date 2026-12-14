@@ -166,7 +166,8 @@
     const nodes = state?.orbit?.nodes || [];
     const lang = i18n.getLang();
     const ro = !!state?.read_only_client;
-    const auto = state.antigravity?.enabled && !state.is_demo ? state.antigravity.roles || {} : {};
+    const auto = state.antigravity?.enabled && !state.is_demo ? { ...state.antigravity.roles } : {};
+    if (!state.is_demo && nodes.some(n => n.id === 'executor' && n.source === 'codex_cli')) auto.executor = 'codex';
     const roleSelect = $('quotaForm').elements.namedItem('role');
     for (const option of roleSelect.options) option.disabled = !!auto[option.value];
     if (!roleSelect.value || auto[roleSelect.value]) {
@@ -180,8 +181,11 @@
       const activity = i18n.activityLabel(n);
       const pool = i18n.quotaPool(n);
       const windowLabel = i18n.quotaWindow(n);
-      const quotaSource = pool ? `agy · ${pool}` : auto[n.id] ? 'agy' : windowLabel;
-      const synced = n.synced_at && pool ? t('agyUpdated').replace('{time}', formatAgo(n.synced_at)) : '';
+      const codex = n.source === 'codex_cli';
+      const codexLabel = n.allowed === false ? (lang === 'zh' ? '不可用' : 'Unavailable') :
+        n.allowed == null ? t('unknown') : windowLabel;
+      const quotaSource = codex ? 'Codex CLI · ' + codexLabel : pool ? `agy · ${pool}` : auto[n.id] ? 'agy' : windowLabel;
+      const synced = n.synced_at && (pool || codex) ? t('agyUpdated').replace('{time}', formatAgo(n.synced_at)) : '';
       const burn = typeof n.burn_rate_pct_per_h === 'number' ? `−${n.burn_rate_pct_per_h.toFixed(1)}%/h` : '—';
       const eta = typeof n.eta_minutes === 'number' ? (n.eta_minutes >= 60 ? `${(n.eta_minutes / 60).toFixed(1)}h` : `${n.eta_minutes}m`) : '—';
       const resetTxt = formatCountdown(n.resets_at);
@@ -203,7 +207,12 @@
             ${svgRing(n.remaining_pct, col, pressure)}
             <div class="quota-details">
               <div class="quota-stats">
-                ${activity ? `
+                ${codex ? [0, 1].map(i => {
+                  const win = n.windows?.[i];
+                  const name = win?.window_label || (i === 0 ? '5h' : '7d');
+                  const value = win ? win.remaining_pct + '%' : '—';
+                  return `<div><span>${esc(name)} ${lang === 'zh' ? '剩余' : 'left'}</span><b>${esc(value)}</b></div>`;
+                }).join('') : activity ? `
                   <div><span>${t('agyActivity')}</span><b data-activity="${esc(n.activity)}">${activity}</b></div>
                   <div><span>${t('agyWindow')}</span><b>${esc(windowLabel)}</b></div>
                 ` : `

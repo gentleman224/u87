@@ -107,7 +107,9 @@ class TriBodyStore:
 
     def quota_snapshot(self, config: dict) -> tuple[dict, dict]:
         from .antigravity import usage_snapshot
-        return usage_snapshot(self.data_dir, config, self._manual_quotas())
+        from .codex_quota import overlay
+        quotas, agy = usage_snapshot(self.data_dir, config, self._manual_quotas())
+        return overlay(self.data_dir, config, quotas), agy
 
     def _manual_quotas(self) -> dict[str, Any]:
         with _LOCK:

@@ -73,6 +73,18 @@ def _check_antigravity(page, base):
     assert "空闲" in page.locator("#quotaGrid").inner_text()
     assert "运行中" in page.locator("#quotaGrid").inner_text()
     assert "运行中" in page.locator(".orbit-nodes").inner_text()
+    legend = page.locator(".orbit-legend button")
+    assert legend.count() == 3
+    assert page.locator(".orbit-legend strong").all_text_contents() == ["Gemini", "Codex", "Claude"]
+    page.evaluate("document.fonts.ready")
+    boxes = [b.bounding_box() for b in legend.all()]
+    page.click('[data-regime="syzygy"]')
+    legend.nth(1).hover()
+    page.wait_for_selector('.orbit-legend[data-focus="executor"]')
+    assert boxes == [b.bounding_box() for b in legend.all()]
+    legend.nth(1).click()
+    assert page.locator(".orbit-card").is_visible()
+    page.click(".orbit-close")
     assert page.locator('#quotaForm option:disabled').count() == 2
     assert page.locator("#quotaGrid .ring-center").all_text_contents() == ["23%", "—", "0%"]
     assert page.locator("[data-edit-quota]").count() == 1

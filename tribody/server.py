@@ -15,6 +15,7 @@ from typing import Any
 from .antigravity import AntigravityMonitor
 from .collectors import InboxCollector, collect_local_sessions_metadata
 from .config import deep_merge, _configure_console_utf8, load_config, repo_root, resolve_data_dir, update_config
+from .codex_quota import CodexMonitor
 from .demo import build_demo_snapshot, build_demo_tokens
 from .orbit import project_orbit
 from .routing import evaluate_routing, reserve_advisor_gate
@@ -82,6 +83,7 @@ class TriBodyApp:
         self.listen_port = listen_port
         self.read_only_lan = read_only_lan
         self.monitor = AntigravityMonitor(data_dir)
+        self.codex_monitor = CodexMonitor(data_dir)
         self.scheduler = Scheduler(self.store, self.monitor)
         self._settings_lock = threading.Lock()
 
@@ -103,10 +105,12 @@ class TriBodyApp:
                 effective(candidate)
             config = update_config(self.data_dir, patch, strict=True) if patch else self.store.get_config()
             self.monitor.configure(config, self.demo_mode)
+            self.codex_monitor.configure(config, self.demo_mode)
             return config
 
     def close(self) -> None:
         self.monitor.configure({}, demo=True)
+        self.codex_monitor.configure({}, demo=True)
 
     def snapshot(self, force_demo: bool | None = None, lang: str | None = None) -> dict[str, Any]:
         use_demo = self.demo_mode if force_demo is None else force_demo
@@ -359,6 +363,7 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                         if not isinstance(body["collectors"], dict):
                             raise ValueError("collectors must be an object")
                         body["collectors"].pop("antigravity", None)
+                        body["collectors"].pop("codex_quota", None)
                     self._send_json({"ok": True, "config": app.configure(patch=body)})
                     return
                 if path == "/api/quotas":

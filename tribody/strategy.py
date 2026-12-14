@@ -143,6 +143,8 @@ def availability(store, config, monitor=None):
                 or (role == "executor" and (q.get("source") == "agy_usage" or q.get("pool") == "claude_gpt"))):
             pct = None
         state = "unknown" if pct is None else "low" if pct == 0 or pct < config["routing"][key] else "ready"
+        if q.get("source") == "codex_cli" and q.get("allowed") is not True:
+            state = "blocked" if q.get("allowed") is False else ("low" if state == "low" else "unknown")
         result[role] = dict(state=state, source=q.get("source"), remaining_pct=pct,
                             activity=activity.get(role, "unknown"))
     budget = evaluate_gate_budget(quotas, store.get_gates(limit=200), config)
@@ -169,7 +171,7 @@ def route(store, body, monitor=None):
     busy = quotas[primary]["activity"] == "running"
     if (primary != "advisor" and quotas[alternate]["state"] == "ready"
             and quotas[alternate]["activity"] != "running"
-            and (busy or state == "low" or (state == "unknown" and size == "large"))):
+            and (busy or state in ("low", "blocked") or (state == "unknown" and size == "large"))):
         primary = alternate
         if reviewer == primary:
             reviewer = row["primary"]
@@ -179,7 +181,7 @@ def route(store, body, monitor=None):
     if priority != "critical" and not policy["mutual_review"]["cross_audit_enabled"]:
         reviewer = None
     advisor = "advisor" in (primary, reviewer)
-    blocked = primary == "advisor" or quotas[primary]["state"] == "low"
+    blocked = primary == "advisor" or quotas[primary]["state"] in ("low", "blocked")
     track = {"hub": "track1", "executor": "track2", "advisor": "track3"}[primary]
     models = {r: config["roles"][r]["model"] for r in (primary, reviewer) if r}
     plan = dict(domain=domain, size=size, priority=priority, primary=primary, reviewer=reviewer,

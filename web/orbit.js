@@ -221,7 +221,11 @@
       const demoBadge = $('.orbit-demo-badge');
       const expandEl = $('.orbit-expand');
       const hintEl = $('.orbit-hint');
-      if (hintEl) setTimeout(() => { hintEl.dataset.dismissed = '1'; }, 6500);
+      if (!options.standalone) {
+        nodesLayer.classList.add('orbit-legend');
+        hintEl.replaceWith(nodesLayer);
+      }
+      if (options.standalone && hintEl) setTimeout(() => { hintEl.dataset.dismissed = '1'; }, 6500);
       const stage = $('.orbit-stage');
 
       const reducedMotionQuery = matchMedia('(prefers-reduced-motion: reduce)');
@@ -286,12 +290,14 @@
         b.type = 'button';
         b.dataset.node = id;
         b.dataset.side = 'right';
-        b.style.transition = 'none';
+        if (options.standalone) b.style.transition = 'none';
         b.style.setProperty('--node-color', m.color);
         b.innerHTML = `<strong><i class="star-dot"></i>${esc(m.name)}</strong><small>${esc(m.provider)}</small>`;
         b.onclick = () => choose(id);
         b.onmouseenter = () => { hoveredId = id; invalidate(); };
         b.onmouseleave = () => { if (hoveredId === id) hoveredId = null; invalidate(); };
+        b.onfocus = () => { if (b.matches(':focus-visible')) { hoveredId = id; invalidate(); } };
+        b.onblur = b.onmouseleave;
         nodesLayer.append(b);
         nodeButtons[id] = b;
         nodeSizes[id] = { w: 120, h: 32 };
@@ -1121,6 +1127,7 @@
       }
 
       function measureNodeSizes() {
+        if (!options.standalone) return;
         for (const [id, b] of Object.entries(nodeButtons)) {
           const w = b.offsetWidth;
           const h = b.offsetHeight;
@@ -1191,7 +1198,12 @@
         }
 
         drawCloseEncounterLensing(projectedStars);
-        positionNodesAndDrawLeaders(w, h);
+        if (options.standalone) {
+          positionNodesAndDrawLeaders(w, h);
+        } else if (nodesLayer.dataset.focus !== (focus || '')) {
+          nodesLayer.dataset.focus = focus || '';
+          for (const id of BODY_IDS) nodeButtons[id].dataset.dim = String(!!focus && focus !== id);
+        }
 
         // Preserve exact data-active-pulses attribute contract for E2E verification
         const activeStr = nodesList.filter(n => n.active).map(n => n.id).join(',');
@@ -1317,7 +1329,9 @@
           const satCount = n?.concurrent ? ` · ${n.concurrent}` : '';
           const pctStr = typeof n?.remaining_pct === 'number' ? `${Math.round(n.remaining_pct)}%` : '';
           const subText = activity || (lang === 'zh' ? m.role_zh : m.role_en);
-          const nextHtml = `<strong><i class="star-dot"></i>${esc(m.name)}${m.provider ? ` · ${esc(m.provider)}` : ''}<em class="star-pct">${pctStr}</em></strong><small>${esc(subText)}${satCount}</small>`;
+          const nextHtml = !options.standalone
+            ? `<strong><i class="star-dot"></i>${esc(m.provider || m.name)}</strong><small>${esc(subText)}${satCount}</small>`
+            : `<strong><i class="star-dot"></i>${esc(m.name)}${m.provider ? ` · ${esc(m.provider)}` : ''}<em class="star-pct">${pctStr}</em></strong><small>${esc(subText)}${satCount}</small>`;
           if (nextHtml !== lastButtonHtml[id]) {
             b.innerHTML = nextHtml;
             lastButtonHtml[id] = nextHtml;
@@ -1388,7 +1402,11 @@
         drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: e.timeStamp };
         stage.setPointerCapture(e.pointerId);
       };
+      stage.onpointerleave = () => {
+        if (!drag && hoveredId) { hoveredId = null; invalidate(); }
+      };
       stage.onpointermove = e => {
+        if (!drag && e.target.closest('.orbit-nodes button')) return;
         const rect = canvas.getBoundingClientRect();
         const mx = e.clientX - rect.left;
         const my = e.clientY - rect.top;

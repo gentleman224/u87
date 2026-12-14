@@ -77,6 +77,8 @@ def project_orbit(snapshot: dict[str, Any]) -> dict[str, Any]:
         reliability = "demo" if is_demo else ("live" if _is_fresh(synced_at, now, 3600) else ("stale" if synced_at else "unconfigured"))
 
         telemetry = {}
+        if q.get("source") == "codex_cli":
+            telemetry.update(windows=q.get("windows", []), allowed=q.get("allowed"))
         if tracked:
             state = "idle" if auto.get("activity_status") == "ok" and not auto.get("unattributed") else "unknown"
             telemetry = {"activity": "running" if sats else state, "pool": q.get("pool")}

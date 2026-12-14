@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 from .agy_adapter import build_gemini_argv, find_agy
+from .codex_quota import native_codex
 from .verify import snapshot_hash
 
 
@@ -63,14 +64,9 @@ def command(role, reviewing, model):
         # the local approval defaults and sandbox for every phase.
         argv = build_gemini_argv(model, reviewing, "PROMPT", agy_bin=binary)
         return [argv[0], "--sandbox", *(arg for arg in argv[1:] if arg != "--mode=auto")]
-    name = "codex.exe" if os.name == "nt" else "codex"
-    for directory in os.get_exec_path():
-        binary = Path(directory.strip('"')) / name
-        if binary.is_absolute() and binary.is_file() and binary.parent.resolve() != Path.cwd().resolve():
-            flags = ["--model", model] if model else []
-            sandbox = "read-only" if reviewing else "workspace-write"
-            return [str(binary), "exec", *flags, "--sandbox", sandbox, "-"]
-    raise ValueError("native Codex CLI not found")
+    flags = ["--model", model] if model else []
+    sandbox = "read-only" if reviewing else "workspace-write"
+    return [native_codex(), "exec", *flags, "--sandbox", sandbox, "-"]
 
 
 def execute(argv, workspace, job):

@@ -72,19 +72,17 @@ def _check_antigravity(page, base):
     assert "Claude/GPT 共享" in page.locator("#quotaGrid").inner_text()
     assert "空闲" in page.locator("#quotaGrid").inner_text()
     assert "运行中" in page.locator("#quotaGrid").inner_text()
-    assert "运行中" in page.locator(".orbit-nodes").inner_text()
-    legend = page.locator(".orbit-legend button")
-    assert legend.count() == 3
-    assert page.locator(".orbit-legend strong").all_text_contents() == ["Gemini", "Codex", "Claude"]
-    page.evaluate("document.fonts.ready")
-    boxes = [b.bounding_box() for b in legend.all()]
+    assert page.locator("#orbitMount .orbit-legend").count() == 0
+    assert page.locator("#orbitMount .orbit-nodes").count() == 0
     page.click('[data-regime="syzygy"]')
-    legend.nth(1).hover()
-    page.wait_for_selector('.orbit-legend[data-focus="executor"]')
-    assert boxes == [b.bounding_box() for b in legend.all()]
-    legend.nth(1).click()
+    exec_card = page.locator('#quotaGrid .quota-card[data-focus-star="executor"]')
+    exec_card.hover()
+    page.wait_for_selector('#orbitMount[data-focus="executor"]')
+    exec_card.click()
     assert page.locator(".orbit-card").is_visible()
     page.click(".orbit-close")
+    page.mouse.move(0, 0)
+    page.wait_for_selector('#orbitMount[data-focus=""]')
     assert page.locator('#quotaForm option:disabled').count() == 2
     assert page.locator("#quotaGrid .ring-center").all_text_contents() == ["23%", "—", "0%"]
     assert page.locator("[data-edit-quota]").count() == 1
@@ -254,6 +252,7 @@ def main() -> int:
                         orbit_page.goto(f"{base}/orbit?lang=en", wait_until="networkidle")
                         orbit_page.wait_for_timeout(800)
                         assert orbit_page.locator("#sideQuotas .quota-card").count() == 3
+                        assert orbit_page.locator("#orbitFull .orbit-nodes button").count() == 3
                         assert orbit_page.evaluate("""() => {
                           const doc = document.documentElement;
                           return doc.scrollHeight === innerHeight && doc.scrollWidth === innerWidth;

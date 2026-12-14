@@ -225,6 +225,8 @@ class TriBodyStore:
                         raise ValueError("use scheduler for managed tasks")
                     if "workflow" in updates:
                         task["workflow"] = updates["workflow"]
+                        if task["workflow"]["state"] in ("running", "review", "awaiting_confirmation"):
+                            task["receipt_verified"] = None
                     now = utc_now()
                     events = task.setdefault("events", [])
                     for key in ("title", "project", "owner", "track", "status", "stage", "progress", "notes", "rework_count", "receipt_verified"):

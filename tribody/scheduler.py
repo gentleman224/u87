@@ -17,7 +17,8 @@ def field(body, key, limit=256):
 
 
 class Scheduler:
-    def __init__(self, store):
+    def __init__(self, store, monitor=None):
+        self.monitor = monitor
         self.store = store
 
     def post(self, path, body):
@@ -25,7 +26,7 @@ class Scheduler:
             if path == "/api/strategy":
                 return save_strategy(self.store, body)
             if path == "/api/scheduler/route":
-                return route(self.store, body)
+                return route(self.store, body, self.monitor)
             if path == "/api/scheduler/dispatch":
                 return self.dispatch(body)
             task = next((t for t in self.store.get_tasks() if t["task_id"] == body.get("task_id")), None)
@@ -44,7 +45,7 @@ class Scheduler:
             raise ValueError("unknown action")
 
     def dispatch(self, body):
-        plan = route(self.store, body)
+        plan = route(self.store, body, self.monitor)
         if body.get("confirm") is not True:
             return dict(ok=True, dry_run=True, route=plan)
         title = field(body, "title", 4096)
@@ -84,20 +85,37 @@ class Scheduler:
         if role not in ("hub", "executor") or body.get("role") != role:
             raise Conflict("role_unavailable")
         config = load_config(self.store.data_dir, strict=True)
-        if availability(self.store, config)[role]["state"] == "low":
+        capacity = availability(self.store, config, self.monitor)[role]
+        if capacity["activity"] == "running":
+            raise Conflict("role_busy")
+        if capacity["state"] == "low":
             raise Conflict("quota_low")
+        workspace = body.get("workspace_id")
+        if workspace is not None:
+            if not isinstance(workspace, str) or not re.fullmatch("[a-f0-9]{64}", workspace):
+                raise ValueError("invalid workspace_id")
+            if flow.get("workspace_id") not in (None, workspace):
+                raise Conflict("workspace_changed")
+            for other in self.store.get_tasks():
+                active = other.get("workflow", {})
+                if active.get("workspace_id") == workspace and active.get("state") in ("running", "auditing"):
+                    raise Conflict("workspace_busy")
+        elif flow.get("workspace_id"):
+            raise Conflict("workspace_required")
         model = field({"model": body.get("cli_model", "cli-default")}, "model")
         job = dict(cli_model=model, task_id=task["task_id"], role=role, title=task["title"], project=task["project"],
                    reviewing=reviewing, model=flow["models"][role], round=task["rework_count"],
                    snapshot=flow.get("receipt_hash") if reviewing else None,
                    brief=flow.get("brief", ""), feedback=flow.get("feedback", ""))
-        ticket = digest([job, flow.get("run")])
+        job.update(author=task["owner"], reviewer=flow.get("reviewer"), previous_run=flow.get("run"),
+                   rework_limit=flow["rules"]["rework_stop_limit"])
+        ticket = digest([job, workspace])
         if not body.get("ticket"):
             return dict(ok=True, job=job, ticket=ticket)
         if body["ticket"] != ticket:
             raise Conflict("preview_required")
         run = "RUN-" + uuid.uuid4().hex
-        flow.update(run=run, runner=role, cli_model=model, started_at=utc_now())
+        flow.update(workspace_id=workspace, run=run, runner=role, cli_model=model, started_at=utc_now())
         self.transition(task, "auditing" if reviewing else "running", status="review" if reviewing else "in_progress",
                         stage="review" if reviewing else "execute", progress=88 if reviewing else 30)
         self.store.upsert_session(run, role, task["title"][:48], task_id=task["task_id"])
@@ -193,6 +211,14 @@ class Scheduler:
         if verdict not in ("approved", "changes_requested", "escalate_advisor"):
             raise ValueError("invalid verdict")
         feedback = field(body, "feedback", 3072)
+        checks = body.get("checks") if worker else None
+        if checks is not None:
+            if (not isinstance(checks, dict) or set(checks) != {"count", "passed"}
+                    or type(checks["count"]) is not int or checks["count"] < 1
+                    or type(checks["passed"]) is not bool or not review.get("receipt_hash")
+                    or (not checks["passed"] and verdict != "changes_requested")):
+                raise ValueError("invalid test evidence")
+            review["checks"] = checks
         review.update(verdict=verdict, feedback=feedback, decided_at=utc_now())
         flow["feedback"] = feedback
         count = task["rework_count"] + int(verdict == "changes_requested")
@@ -202,7 +228,8 @@ class Scheduler:
             state, status = "arbitration", "blocked"
         else:
             state, status = "rework", "in_progress"
-        saved = self.transition(task, state, status=status, rework_count=count)
+        saved = self.transition(task, state, status=status, rework_count=count,
+                                receipt_verified=checks["passed"] if checks is not None else None)
         self.store.record_dispatch(review["reviewer_role"], task["owner"], verdict,
                                    kind="rework" if state == "rework" else "review",
                                    status="active" if state == "rework" else state, task_id=task["task_id"])

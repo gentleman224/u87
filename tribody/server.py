@@ -74,7 +74,6 @@ class TriBodyApp:
     ) -> None:
         self.data_dir = data_dir
         self.store = TriBodyStore(data_dir)
-        self.scheduler = Scheduler(self.store)
         self.inbox = InboxCollector(self.store)
         self.web_dir = repo_root() / "web"
         self.assets_dir = repo_root() / "assets"
@@ -83,6 +82,7 @@ class TriBodyApp:
         self.listen_port = listen_port
         self.read_only_lan = read_only_lan
         self.monitor = AntigravityMonitor(data_dir)
+        self.scheduler = Scheduler(self.store, self.monitor)
         self._settings_lock = threading.Lock()
 
     def configure(self, *, patch: dict | None = None, demo: bool | None = None) -> dict:

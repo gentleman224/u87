@@ -68,7 +68,8 @@ class AgyUsageTests(unittest.TestCase):
 
     def test_lookup_no_implicit_cwd_and_explicit_override(self):
         name = "agy.exe" if os.name == "nt" else "agy"
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ):
+        # Isolate discovery from real native installs outside the simulated PATH.
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, clear=True):
             directory = Path(tmp).resolve()
             binary = directory / name
             binary.touch(mode=0o700)

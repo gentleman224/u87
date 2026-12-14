@@ -121,8 +121,15 @@ def save_strategy(store, body):
         return dict(ok=True, strategy=policy, revision=digest(policy), persisted_to="config")
 
 
-def availability(store, config):
-    quotas = store.quota_snapshot(config)[0]
+def availability(store, config, monitor=None):
+    quotas, info = store.quota_snapshot(config)
+    if monitor is not None and info["enabled"]:
+        monitor.sessions(info)
+    activity = info.get("role_activity", {})
+    for task in store.get_tasks():
+        flow = task.get("workflow", {})
+        if flow.get("state") in ("running", "auditing"):
+            activity[flow["runner"]] = "running"
     now = dt.datetime.now(dt.timezone.utc)
     result = {}
     for role, key in THRESHOLDS.items():
@@ -136,14 +143,15 @@ def availability(store, config):
                 or (role == "executor" and (q.get("source") == "agy_usage" or q.get("pool") == "claude_gpt"))):
             pct = None
         state = "unknown" if pct is None else "low" if pct == 0 or pct < config["routing"][key] else "ready"
-        result[role] = dict(state=state, source=q.get("source"), remaining_pct=pct)
+        result[role] = dict(state=state, source=q.get("source"), remaining_pct=pct,
+                            activity=activity.get(role, "unknown"))
     budget = evaluate_gate_budget(quotas, store.get_gates(limit=200), config)
     if not budget["remaining"]:
         result["advisor"]["state"] = "blocked"
     return result
 
 
-def route(store, body):
+def route(store, body, monitor=None):
     domain = body.get("domain")
     size = body.get("size", "medium")
     priority = body.get("priority", "normal")
@@ -153,13 +161,15 @@ def route(store, body):
         raise ValueError("invalid size")
     config = load_config(store.data_dir, strict=True)
     policy = effective(config, body.get("project", "default"))
-    quotas = availability(store, config)
+    quotas = availability(store, config, monitor)
     row = policy["division_matrix"][domain]
     primary, reviewer = row["primary"], row["reviewer"]
     alternate = "executor" if primary == "hub" else "hub"
     state = quotas[primary]["state"]
-    if primary != "advisor" and quotas[alternate]["state"] == "ready" and (
-            state == "low" or (state == "unknown" and size == "large")):
+    busy = quotas[primary]["activity"] == "running"
+    if (primary != "advisor" and quotas[alternate]["state"] == "ready"
+            and quotas[alternate]["activity"] != "running"
+            and (busy or state == "low" or (state == "unknown" and size == "large"))):
         primary = alternate
         if reviewer == primary:
             reviewer = row["primary"]
@@ -180,6 +190,11 @@ def route(store, body):
     zh, en = "按领域分工", "Domain assignment"
     if primary != row["primary"]:
         zh, en = "原主责额度不足或未知，已换人", "Fallback due to low or unknown quota"
+    if busy:
+        if primary != row["primary"]:
+            zh, en = "原主责忙碌，已换人", "Fallback because the assigned role is busy"
+        else:
+            zh, en = "主责忙碌，排队等待", "Assigned role busy, wait before claiming"
     if blocked:
         zh, en = "等待人工决策或额度恢复", "Manual decision or quota recovery needed"
     if priority == "critical":

@@ -193,6 +193,7 @@ def _windows_common_install_dirs(env: Mapping[str, str], *, native_only: bool) -
     if local_app and _is_abs_path(local_app, is_windows=True):
         la = Path(local_app)
         candidates.extend([
+            la / "agy" / "bin",
             la / "Programs" / "Antigravity" / "bin",
             la / "Programs" / "Antigravity",
             la / "Antigravity" / "bin",

@@ -72,7 +72,7 @@ python -m tribody dispatch --exec codex "检查数据看板的空状态并列出
 
 - 当前分支已支持项目分工、额度预演、单任务执行、交叉审核和返工熔断。默认由 Gemini 与 Codex 互审，Claude 按需人工介入。
 - 现有面板可以保存全局策略，初始化仍依赖浏览器草稿。跨设备读取请以本地服务 GET /api/strategy 为准。
-- 后续联调重点是 Antigravity 模型识别、前端策略回读和多工作区并发控制。
+- 已接入 Antigravity 的额度和活动状态。用 `--steps` 限制交接次数，用 `--check-tests` 在复核前运行本地单测。具体命令见调度器说明。
 
 ## 来源与许可
 

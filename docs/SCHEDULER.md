@@ -24,13 +24,25 @@ $queued.task.task_id
 python -m tribody worker $queued.task.task_id --role executor --workspace .
 ```
 
-检查输出中的目录、模型、任务摘要和命令。在同一命令末尾追加 `--run --ticket <预演返回的ticket>` 才会真实调用模型，可能修改工作区、发送上下文并消耗配额。一次执行只处理一个任务阶段。原有 `dispatch` 命令不会进入新队列。
+检查输出中的目录、模型、任务摘要和命令。在同一命令末尾追加 `--run --ticket <预演返回的ticket>` 才会真实调用模型，可能修改工作区、发送上下文并消耗配额。默认只处理一个任务阶段。原有 `dispatch` 命令不会进入新队列。
 
-- Gemini 使用 `--role hub --model <本机可用的Gemini模型ID>`，通过 agy 的沙箱和单次打印模式运行。模型显示名不一定是可调用 ID。Windows 需在新终端使用更新后的用户 PATH，或指定 TRIBODY_AGY_BIN。
+- Gemini 使用 `--role hub --model <本机可用的Gemini模型ID>`，通过 agy 的沙箱和单次打印模式运行。模型显示名不一定是可调用 ID。Windows 会探测用户本地的 agy/bin 等安装目录。也可以用 TRIBODY_AGY_BIN 指定原生可执行文件。执行器保留沙箱和 CLI 默认审批，复核时使用 plan 模式。
 - Codex 使用 `--role executor`，默认跟随 CLI 配置，也可显式传 `--model`。Windows 需原生 codex.exe。工作阶段使用 workspace-write，复核阶段使用 read-only。服务不接受客户端传入命令或工作目录。
 - 主责完成后，使用同一任务号、同一工作区、另一角色重新预演和执行。审核输入含任务、简报、返工反馈与快照。审核前后均对照原快照，范围沿用 verify.snapshot_hash 的排除规则。结果只接受带 verdict 和 feedback 的 JSON。角色独立性由本机工作流检查，未对提供者身份作远程认证。
 - approved 完成任务，changes_requested 返回主责，达到上限或 escalate_advisor 暂停并生成待决事项。仲裁由人工处理，不自动调用 Claude。审核通过不等于独立测试已通过，receipt_verified 不会因收到摘要或哈希自动置真。
-- 工作进程异常可重新预演。若进程被强制终止，先确认旧进程已退出，再用 GET /api/state 中对应的 task_id 和 workflow.run 向 POST /api/scheduler/finish 提交 success=false，释放占用。运行中不要切换演示模式。不同任务共享同一目录时请串行执行。
+- 工作进程异常可重新预演。若进程被强制终止，先确认旧进程已退出，再用 GET /api/state 中对应的 task_id 和 workflow.run 向 POST /api/scheduler/finish 提交 success=false，释放占用。运行中不要切换演示模式。同一服务的 worker 使用规范化目录的摘要互斥，同一角色或同一目录已有执行中的任务时暂停。该保护不涵盖嵌套目录、外部编辑器或其他服务进程。
+
+## 连续执行与复核
+
+对于 Gemini 和 Codex 互审的任务，可在预演时指定 `--steps 2`，一次确认覆盖一次交付和一次复核。`--steps 4` 允许再返工和复核一次。上限为 10 个阶段，遇到通过、仲裁、额度不足、角色忙碌或工作区冲突会提前停止。调度器不在后台自动重试。以下是从 Codex 开始、交给 Gemini 复核的预演示例，模型 ID 请按本机实际可用值填写。
+
+```powershell
+python -m tribody worker $queued.task.task_id --role executor --workspace . --peer-model gemini-4-neon --steps 4 --check-tests
+```
+
+- `--model` 指首个角色，`--peer-model` 指另一方。由 Gemini 开始时把 Gemini ID 放在 `--model`，Codex 可以使用 CLI 默认。预演会列出两个执行命令、阶段上限和验证选项。追加 `--run --ticket <ticket>` 才开始运行。变更参数需要重新预演。
+- `--check-tests` 只用于可信的 Python 项目，会在复核前执行 `python -m unittest discover -s tests`。快照必须保持一致。测试失败会直接退回主责，省去当轮审核模型调用。没有有效测试或快照变化会暂停。每轮审核记录测试数量和结果，不上传原始测试输出。测试记录来自本机可信执行器。
+- `quotas[role].activity` 显示 running、idle 或 unknown。已开启本地采集时，派发结合 [Antigravity 适配器](AGY_TELEMETRY_HANDOFF.md) 的忙闲与额度状态。主责忙碌时优先考虑额度足够且未报告忙碌的另一方。执行阶段不擅自改变已确认的角色。
 
 ## 接口
 

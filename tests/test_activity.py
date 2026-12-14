@@ -418,10 +418,18 @@ class ActivityTests(unittest.TestCase):
 
         # Symlinked DB file is rejected cleanly.
         sym_db = self.desktop / "conversations" / f"{uuid.uuid4()}.db"
-        os.symlink(session_path, sym_db)
-        self.addCleanup(lambda: sym_db.unlink(missing_ok=True))
-        with self.assertRaises(ValueError):
-            _open_readonly(sym_db)
+        try:
+            os.symlink(session_path, sym_db)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) != 1314:
+                raise
+            # Unprivileged Windows: keep the rejection assertion on an existing DB.
+            with patch.object(Path, "is_symlink", return_value=True), self.assertRaises(ValueError):
+                _open_readonly(session_path)
+        else:
+            self.addCleanup(lambda: sym_db.unlink(missing_ok=True))
+            with self.assertRaises(ValueError):
+                _open_readonly(sym_db)
 
         # Orphan -wal without -shm is rejected rather than creating sidecars.
         orphan_wal = Path(str(session_path) + "-wal")

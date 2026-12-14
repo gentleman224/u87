@@ -16,7 +16,7 @@ from .config import _atomic_write_json, _replace_with_retry, repo_root, resolve_
 
 DEFAULT_SERVER_NAME = "tribody"
 DEFAULT_STARTUP_TIMEOUT_SEC = 15
-DEFAULT_TOOL_TIMEOUT_SEC = 120
+DEFAULT_TOOL_TIMEOUT_SEC = 660
 
 
 def validate_server_name(name: str) -> str:
@@ -73,6 +73,7 @@ def build_server_spec(
 
     env_vars = {
         "PYTHONUTF8": "1",
+        "PYTHONSAFEPATH": "1",
         "PYTHONPATH": str(resolved_root),
         "TRIBODY_HOME": str(resolved_data),
         "TRIBODY_MCP_CALLER_ROLE": caller_role,
@@ -281,6 +282,7 @@ def install_mcp_config(
     resolved_data = resolve_data_dir(data_dir)
     resolved_root = (source_root or repo_root()).resolve()
 
+    pending = []
     for target in targets:
         spec = build_server_spec(
             client=target,
@@ -295,8 +297,8 @@ def install_mcp_config(
             merged_toml = merge_codex_toml(existing, spec)
             changed = (existing or "") != merged_toml
             written = False
-            if apply:
-                _atomic_write_text(cfg_path, merged_toml)
+            if apply and changed:
+                pending.append((cfg_path, merged_toml))
                 written = True
             results["codex"] = {
                 "config_path": str(cfg_path),
@@ -316,8 +318,8 @@ def install_mcp_config(
             merged_text = json.dumps(merged_obj, indent=2, ensure_ascii=False) + "\n"
             changed = (existing or "") != merged_text
             written = False
-            if apply:
-                _atomic_write_json(cfg_path, merged_obj)
+            if apply and changed:
+                pending.append((cfg_path, merged_text))
                 written = True
             note = None
             if agy_config is None and legacy_path.exists() and legacy_path != cfg_path:
@@ -339,6 +341,9 @@ def install_mcp_config(
                 "spec": spec,
             }
 
+    # Parse and validate both clients before modifying either one.
+    for path, text in pending:
+        _atomic_write_text(path, text)
     return {
         "ok": True,
         "mode": "apply" if apply else "dry_run",

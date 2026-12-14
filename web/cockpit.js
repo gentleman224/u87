@@ -197,7 +197,6 @@
         <article class="quota-card" data-focus-star="${esc(n.id)}" data-pressure="${esc(pressure)}" style="--card-accent:${esc(col)}">
           <div class="quota-head">
             <div class="quota-name">
-              <span class="role-orb"></span>
               <strong>${esc(n.name)}</strong>
               <small>${esc(n.provider || (lang === 'zh' ? n.role_zh : n.role_en))}</small>
             </div>

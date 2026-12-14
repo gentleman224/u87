@@ -72,7 +72,7 @@ def _check_antigravity(page, base):
     assert "Claude/GPT 共享" in page.locator("#quotaGrid").inner_text()
     assert "空闲" in page.locator("#quotaGrid").inner_text()
     assert "运行中" in page.locator("#quotaGrid").inner_text()
-    assert page.locator("#orbitMount .orbit-legend").count() == 0
+    assert page.locator("#orbitMount .orbit-legend, #orbitMount .star-dot, #quotaGrid .role-orb").count() == 0
     assert page.locator("#orbitMount .orbit-nodes").count() == 0
     page.click('[data-regime="syzygy"]')
     exec_card = page.locator('#quotaGrid .quota-card[data-focus-star="executor"]')

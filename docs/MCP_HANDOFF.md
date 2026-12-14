@@ -72,7 +72,7 @@ command = "python3"
 args = ["-m", "tribody", "mcp"]
 enabled = true
 startup_timeout_sec = 15
-tool_timeout_sec = 120
+tool_timeout_sec = 660
 
 [mcp_servers.tribody.env]
 PYTHONUTF8 = "1"
@@ -226,3 +226,10 @@ Codex 接手后，可按以下最小步骤完成本机真机联调（建议先�
    - 重复提交相同 `idempotency_key` 验证返回 `duplicate: true` 且不重复建单。
    - 测试超过 3KB 的顾问简报或未传 `confirm_advisor=true` 时被准确拦截。
    - 确认 `tribody_get_status` 中 `codex_quota_isolation.inferred_from_antigravity_pool` 始终为 `false`。
+
+## 本机联调修订
+
+- 请用相同工作区、协调角色、任务要求、执行开关与模型参数重新预览。确认时原样携带这些参数、返回的 route_id 和稳定的幂等键。启用 worker 时禁止派给自身。
+- MCP 和 HTTP 服务共用数据目录下的 writer.sqlite 做进程间写锁，任务仍存于原 JSON 文件。升级后重启旧服务。Codex 工具超时调整到 660 秒。
+- 只在可信项目验证回执。验证会执行项目代码。回执需包含测试命令，例如 python3 -m unittest discover -s tests。自定义输出限于 data/runs 下未占用的 JSON 文件。
+- 首页移除星盘图例及额度标题前的小球，保留额度环与星盘联动。全屏星盘仍保留恒星标注。

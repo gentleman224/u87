@@ -344,6 +344,31 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertTrue(payload["codex_quota_isolation"]["isolated"])
         self.assertFalse(payload["codex_quota_isolation"]["inferred_from_antigravity_pool"])
 
+    def test_invalid_child_leaves_no_partial_tasks(self):
+        _, err = _call_tool(self.server, "tribody_create_task", dict(
+            goal="Plan API", subtasks=[{"title": "valid"}, {"title": ""}]))
+        self.assertTrue(err)
+        self.assertFalse(self.server.store.get_tasks())
+
+    def test_confirmation_binds_workspace_and_worker(self):
+        args = dict(title="Plan API", domain="architecture_planning", coordinator_role="codex",
+                    workspace=str(self.workspace), idempotency_key="preview-scope")
+        tool = "tribody_dispatch_task"
+        preview, err = _call_tool(self.server, tool, args)
+        self.assertFalse(err)
+        args.update(confirm=True, route_id=preview["route"]["route_id"])
+        for change in (dict(workspace=str(self.root)), dict(execute_worker=True), dict(intent="different")):
+            _, err = _call_tool(self.server, tool, dict(args, **change))
+            self.assertTrue(err)
+        self.assertFalse(self.server.store.get_tasks())
+        self.assertFalse(self.captured_runs)
+
+    def test_top_level_worker_cannot_relaunch_itself(self):
+        result, err = _call_tool(self.server, "tribody_dispatch_task", dict(
+            title="Plan API", domain="architecture_planning", coordinator_role="hub", execute_worker=True))
+        self.assertFalse(err)
+        self.assertFalse(result["safety_check"]["allowed"])
+
     def test_nl_task_creation_decomposition_and_idempotency(self) -> None:
         self.assertEqual(infer_domain("Design a dark observatory color palette"), "visual_aesthetic_design")
         self.assertEqual(infer_domain("Plan architecture RFC for event bus"), "architecture_planning")
@@ -732,6 +757,8 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertTrue(rw3["circuit_breaker_tripped"])
         self.assertEqual(rw3["task"]["workflow"]["state"], "arbitration")
 
+        _, blocked = _call_tool(self.server, "tribody_control_task", {"task_id": task_id, "action": "pause"})
+        self.assertTrue(blocked)
         # Cancel requires confirm=True when running; works directly when not running
         canceled, is_err = _call_tool(self.server, "tribody_control_task", {
             "task_id": task_id,

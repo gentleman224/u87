@@ -3,50 +3,55 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="description" content="Standalone fullscreen Three-Body Gravitational Observatory HUD for live AI supervision.">
+  <meta name="description" content="TriBody night sky — a fullscreen three-body observatory for live AI supervision.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="三体引力星盘">
-  <meta name="theme-color" content="#06080e">
-  <title>TriBody — 三体引力星盘</title>
+  <meta name="apple-mobile-web-app-title" content="三体星盘">
+  <meta name="theme-color" content="#04060a">
+  <title>三体 TriBody — 星盘</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon-512.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600&text=%E4%B8%89%E4%BD%93&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
   <script src="/i18n.js" defer></script>
   <script src="/physics.js" defer></script>
   <script src="/orbit.js" defer></script>
 </head>
 <body class="orbit-standalone">
-  <header class="topbar">
+  <header class="topbar topbar-sky">
     <div class="topbar-inner">
-      <div class="brand-group">
-        <img src="/favicon.svg" alt="TriBody icon" class="brand-icon">
-        <div class="wordmark">
-          <span data-i18n="brand">TriBody 三体</span>
+      <a class="brand-group" href="/" aria-label="TriBody">
+        <img src="/favicon.svg" alt="" class="brand-icon" width="26" height="26">
+        <span class="wordmark">
+          <b class="wordmark-glyph" lang="zh-CN">三体</b>
+          <span class="wordmark-latin" data-i18n="brand">TriBody</span>
           <small data-i18n="orbitTitle">Three-Body Observatory</small>
-        </div>
-      </div>
+        </span>
+      </a>
       <div class="top-actions">
-        <button type="button" id="demoBtn" class="demo-toggle" aria-pressed="false" data-i18n="btnDemoOff">Live Mode</button>
+        <button type="button" id="demoBtn" class="demo-toggle" aria-pressed="false" data-i18n="btnDemoOff">Demo</button>
         <a class="nav-link" href="/" data-i18n="tabOverview">Cockpit</a>
-        <div class="lang-switch">
-          <button type="button" data-set-lang="zh" aria-pressed="true">中文</button>
+        <div class="lang-switch" role="group" aria-label="语言 / Language">
+          <button type="button" data-set-lang="zh" aria-pressed="true">中</button>
           <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
         </div>
-        <button type="button" id="themeBtn" data-i18n="btnTheme">Theme</button>
+        <button type="button" id="themeBtn" class="icon-btn" title="Theme">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.2"/><path d="M10 3.8a6.2 6.2 0 0 1 0 12.4z" class="fill"/></svg>
+          <span class="sr-label" data-i18n="btnTheme">Theme</span>
+        </button>
       </div>
     </div>
   </header>
 
   <main class="orbit-standalone-shell">
-    <div id="orbitFull"></div>
-    <aside class="orbit-side-hud">
-      <div id="sideRouting" class="routing-banner" style="margin:0;min-width:0"></div>
-      <div id="sideQuotas" style="display:flex;flex-direction:column;gap:12px"></div>
+    <div id="orbitFull" class="sky sky-full"></div>
+    <aside class="orbit-side-hud" aria-label="Telemetry">
+      <p id="sideRouting" class="side-routing"></p>
+      <div id="sideQuotas" class="side-quotas"></div>
     </aside>
   </main>
 
@@ -55,8 +60,9 @@
       const i18n = window.TriBodyI18n;
       const t = k => i18n.t(k);
       const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-      const COLOR_UPGRADE = { '#3B82F6': '#68A8FF', '#10A37F': '#3AD6B4', '#D97757': '#E89558' };
-      const starColor = c => COLOR_UPGRADE[String(c || '').toUpperCase()] || c || '#68A8FF';
+      // Legacy flat brand colours → starlight halo hues (custom colours pass through untouched)
+      const COLOR_UPGRADE = { '#3B82F6': '#7EA4FF', '#10A37F': '#5ED6B2', '#D97757': '#FFA45E', '#68A8FF': '#7EA4FF', '#3AD6B4': '#5ED6B2', '#E89558': '#FFA45E' };
+      const starColor = c => COLOR_UPGRADE[String(c || '').toUpperCase()] || c || '#7EA4FF';
       const scene = window.TriBodyOrbit.mount(document.getElementById('orbitFull'), { standalone: true });
       const query = new URLSearchParams(location.search);
       const forceDemo = query.get('demo');
@@ -68,7 +74,7 @@
       function ringHtml(pct, color, pressure) {
         const has = typeof pct === 'number' && Number.isFinite(pct);
         const val = has ? Math.max(0, Math.min(100, pct)) : 0;
-        return `<div class="ring-box" style="width:60px;height:60px;--card-accent:${esc(color)}"><svg viewBox="0 0 72 72"><circle class="ring-track" cx="36" cy="36" r="30"/><circle class="ring-arc" data-pressure="${esc(pressure)}" cx="36" cy="36" r="30" pathLength="100" style="stroke-dashoffset:${(100 - val).toFixed(1)};opacity:${has ? 1 : 0.15}"/></svg><span class="ring-center" style="font-size:12.5px">${has ? Math.round(val) + '%' : '—'}</span></div>`;
+        return `<div class="ring-box ring-sm" style="--card-accent:${esc(color)}"><svg viewBox="0 0 72 72" aria-hidden="true"><circle class="ring-track" cx="36" cy="36" r="30"/><circle class="ring-arc" data-pressure="${esc(pressure)}" cx="36" cy="36" r="30" pathLength="100" style="stroke-dashoffset:${(100 - val).toFixed(1)};opacity:${has ? 1 : 0.15}"/></svg><span class="ring-center">${has ? Math.round(val) + '%' : '—'}</span></div>`;
       }
 
       function renderSide() {
@@ -83,35 +89,48 @@
         btn.textContent = isDemo ? t('btnDemoOn') : t('btnDemoOff');
 
         const r = latest.routing || {};
-        document.getElementById('sideRouting').innerHTML = `<span>${esc(lang === 'zh' ? r.summary_zh : r.summary_en)}</span>`;
+        document.getElementById('sideRouting').textContent = (lang === 'zh' ? r.summary_zh : r.summary_en) || '';
         document.getElementById('sideQuotas').innerHTML = (latest.orbit?.nodes || []).map(n => {
           const col = starColor(n.color);
           const burn = typeof n.burn_rate_pct_per_h === 'number' ? `−${n.burn_rate_pct_per_h.toFixed(1)}%/h` : '—';
           const activity = i18n.activityLabel(n);
           const pool = i18n.quotaPool(n);
           return `
-            <article class="quota-card" data-focus-star="${esc(n.id)}" style="--card-accent:${esc(col)};padding:13px 15px">
-              <div class="quota-ring-layout">
-                ${ringHtml(n.remaining_pct, col, n.pressure)}
-                <div class="quota-details">
-                  <div class="quota-name" style="margin-bottom:4px">
-                    <span class="role-orb"></span>
-                    <strong>${esc(n.name)}</strong>
-                    <small>${esc(n.provider)}</small>
-                  </div>
-                  <div class="empty-note" style="margin:0">${t(activity ? 'agyActivity' : 'burnRate')}: <b>${activity || burn}</b></div>
-                  <div class="empty-note" style="margin:2px 0 0">${t('satellites')}: <b>${i18n.sessionCount(n)}</b></div>
-                  ${pool ? `<div class="empty-note">agy · ${esc(pool)} · ${esc(i18n.quotaWindow(n))}</div>` : ''}
+            <article class="quota-card readout" data-focus-star="${esc(n.id)}" data-pressure="${esc(n.pressure || 'normal')}" style="--card-accent:${esc(col)}" tabindex="0">
+              ${ringHtml(n.remaining_pct, col, n.pressure)}
+              <div class="readout-body">
+                <div class="quota-name">
+                  <span class="role-orb"></span>
+                  <strong>${esc(n.name)}</strong>
+                  <small>${esc(n.provider)}</small>
                 </div>
+                <dl class="readout-stats">
+                  <div><dt>${t(activity ? 'agyActivity' : 'burnRate')}</dt><dd>${esc(activity || burn)}</dd></div>
+                  <div><dt>${t('satellites')}</dt><dd>${esc(i18n.sessionCount(n))}</dd></div>
+                  ${pool ? `<div class="wide"><dt>agy</dt><dd>${esc(pool)} · ${esc(i18n.quotaWindow(n))}</dd></div>` : ''}
+                </dl>
               </div>
             </article>
           `;
         }).join('');
       }
 
-      document.getElementById('sideQuotas').addEventListener('click', e => {
+      const sideQuotas = document.getElementById('sideQuotas');
+      sideQuotas.addEventListener('click', e => {
         const card = e.target.closest('[data-focus-star]');
         if (card) scene.focusStar(card.dataset.focusStar);
+      });
+      sideQuotas.addEventListener('keydown', e => {
+        const card = e.target.closest('[data-focus-star]');
+        if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); scene.focusStar(card.dataset.focusStar); }
+      });
+      // Hovering a readout lights its star in the sky (when the renderer supports it)
+      sideQuotas.addEventListener('pointerover', e => {
+        const card = e.target.closest('[data-focus-star]');
+        if (card && typeof scene.highlightStar === 'function') scene.highlightStar(card.dataset.focusStar);
+      });
+      sideQuotas.addEventListener('pointerleave', () => {
+        if (typeof scene.highlightStar === 'function') scene.highlightStar(null);
       });
 
       let pollTimer = 0;

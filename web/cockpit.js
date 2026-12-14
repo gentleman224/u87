@@ -1,6 +1,6 @@
-/* TriBody Celestial Observatory Cockpit Controller
- * Coordinates the 3D Gravitational Observatory, Stellar Quota Strip,
- * Division Strategy & Mutual Review Studio, Task Pipeline, Analytics, and Modals.
+/* TriBody Night Observatory Cockpit Controller (v2)
+ * Coordinates the 3D Gravitational Observatory, Horizon Telemetry Strip,
+ * Pending Decisions Callout, Task Rows, Strategy Studio, Analytics, and Modals.
  */
 (() => {
   'use strict';
@@ -13,11 +13,14 @@
   const compact = n => Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 2 }).format(n || 0);
 
   const COLOR_UPGRADE = {
-    '#3B82F6': '#68A8FF',
-    '#10A37F': '#3AD6B4',
-    '#D97757': '#E89558',
+    '#3B82F6': '#7EA4FF',
+    '#68A8FF': '#7EA4FF',
+    '#10A37F': '#5ED6B2',
+    '#3AD6B4': '#5ED6B2',
+    '#D97757': '#FFA45E',
+    '#E89558': '#FFA45E',
   };
-  const starColor = c => COLOR_UPGRADE[String(c || '').toUpperCase()] || c || '#68A8FF';
+  const starColor = c => COLOR_UPGRADE[String(c || '').toUpperCase()] || c || '#7EA4FF';
 
   let state = null;
   let tokenDays = 7;
@@ -45,6 +48,7 @@
 
   function showToast(msg) {
     const el = $('toast');
+    if (!el) return;
     el.textContent = msg;
     el.hidden = false;
     clearTimeout(toastTimer);
@@ -93,7 +97,7 @@
         <svg viewBox="0 0 72 72" aria-hidden="true">
           <circle class="ring-track" cx="36" cy="36" r="30"/>
           <circle class="ring-arc" data-pressure="${esc(pressure)}" cx="36" cy="36" r="30" pathLength="100"
-            style="stroke-dashoffset:${offset.toFixed(1)};opacity:${hasPct ? 1 : 0.15}"/>
+            style="stroke-dashoffset:${offset.toFixed(1)};opacity:${hasPct ? 1 : 0.16}"/>
         </svg>
         <span class="ring-center">${label}</span>
       </div>
@@ -109,10 +113,15 @@
     document.querySelectorAll('[data-i18n-ph]').forEach(el => {
       el.placeholder = t(el.dataset.i18nPh);
     });
+    document.querySelectorAll('[data-i18n-title]').forEach(el => {
+      const lbl = t(el.dataset.i18nTitle);
+      el.title = lbl;
+      el.setAttribute('aria-label', lbl);
+    });
     document.querySelectorAll('[data-set-lang]').forEach(b => {
       b.setAttribute('aria-pressed', String(b.dataset.setLang === lang));
     });
-    $('starterPromptBox').value = t('starterPrompt');
+    if ($('starterPromptBox')) $('starterPromptBox').value = t('starterPrompt');
     if (strategyStudio) strategyStudio.rerender();
     if (state) renderAll();
   }
@@ -120,13 +129,14 @@
   function renderRouting() {
     const lang = i18n.getLang();
     const routing = state?.routing || {};
-    $('routingText').textContent = lang === 'zh' ? (routing.summary_zh || '') : (routing.summary_en || '');
-    $('routingTier').textContent = (routing.tier || 'standard').replace(/_/g, ' ');
+    if ($('routingText')) $('routingText').textContent = lang === 'zh' ? (routing.summary_zh || '') : (routing.summary_en || '');
+    if ($('routingTier')) $('routingTier').textContent = (routing.tier || 'standard').replace(/_/g, ' ');
   }
 
   function renderAntigravity() {
     const ag = state.antigravity;
     const row = $('agySync');
+    if (!row) return;
     row.hidden = !!state.is_demo || !ag;
     if (row.hidden) return;
     const toggle = $('agyToggle');
@@ -164,6 +174,7 @@
     }
     $('popoverCalibrate').hidden = ro || !roleSelect.value;
     $('quotaForm').querySelector('button[type=submit]').disabled = $('popoverCalibrate').hidden;
+
     $('quotaGrid').innerHTML = nodes.map(n => {
       const col = starColor(n.color);
       const activity = i18n.activityLabel(n);
@@ -174,36 +185,39 @@
       const burn = typeof n.burn_rate_pct_per_h === 'number' ? `−${n.burn_rate_pct_per_h.toFixed(1)}%/h` : '—';
       const eta = typeof n.eta_minutes === 'number' ? (n.eta_minutes >= 60 ? `${(n.eta_minutes / 60).toFixed(1)}h` : `${n.eta_minutes}m`) : '—';
       const resetTxt = formatCountdown(n.resets_at);
-      const pKey = { normal: 'pressureNormal', warning: 'pressureWarning', critical: 'pressureCritical' }[n.pressure] || 'pressureUnknown';
+      const pressure = n.pressure || 'unknown';
+      const showPressureTag = pressure === 'warning' || pressure === 'critical';
+      const pKey = { warning: 'pressureWarning', critical: 'pressureCritical' }[pressure] || 'pressureUnknown';
+
       return `
-        <article class="quota-card" data-focus-star="${esc(n.id)}" style="--card-accent:${esc(col)}">
+        <article class="quota-card" data-focus-star="${esc(n.id)}" data-pressure="${esc(pressure)}" style="--card-accent:${esc(col)}">
           <div class="quota-head">
             <div class="quota-name">
               <span class="role-orb"></span>
               <strong>${esc(n.name)}</strong>
               <small>${esc(n.provider || (lang === 'zh' ? n.role_zh : n.role_en))}</small>
             </div>
-            <span class="pressure-tag" data-pressure="${esc(n.pressure)}">${t(pKey)}</span>
+            ${showPressureTag ? `<span class="pressure-tag" data-pressure="${esc(pressure)}">${t(pKey)}</span>` : ''}
           </div>
           <div class="quota-ring-layout">
-            ${svgRing(n.remaining_pct, col, n.pressure)}
+            ${svgRing(n.remaining_pct, col, pressure)}
             <div class="quota-details">
               <div class="quota-stats">
                 ${activity ? `
-                  <div>${t('agyActivity')}<b data-activity="${esc(n.activity)}">${activity}</b></div>
-                  <div>${t('agyWindow')}<b>${esc(windowLabel)}</b></div>
+                  <div><span>${t('agyActivity')}</span><b data-activity="${esc(n.activity)}">${activity}</b></div>
+                  <div><span>${t('agyWindow')}</span><b>${esc(windowLabel)}</b></div>
                 ` : `
-                  <div>${t('burnRate')}<b>${burn}</b></div>
-                  <div>${t('eta')}<b>${eta}</b></div>
+                  <div><span>${t('burnRate')}</span><b>${burn}</b></div>
+                  <div><span>${t('eta')}</span><b>${eta}</b></div>
                 `}
-                <div>${t('resetIn')}<b>${esc(resetTxt)}</b></div>
-                <div>${t('satellites')}<b>${i18n.sessionCount(n)}</b></div>
+                <div><span>${t('resetIn')}</span><b>${esc(resetTxt)}</b></div>
+                <div><span>${t('satellites')}</span><b>${i18n.sessionCount(n)}</b></div>
               </div>
             </div>
           </div>
           <div class="quota-foot">
             <span>${esc(quotaSource)}</span>
-            ${auto[n.id] ? `<span>${esc(synced)}</span>` : ro ? '' : `<button type="button" class="ghost" style="padding:3px 7px" data-edit-quota="${esc(n.id)}">${t('calibrateBtn')}</button>`}
+            ${auto[n.id] ? `<span>${esc(synced)}</span>` : ro ? '' : `<button type="button" class="ghost" data-edit-quota="${esc(n.id)}">${t('calibrateBtn')}</button>`}
           </div>
         </article>
       `;
@@ -249,10 +263,10 @@
       const top = pending[0];
       decEl.hidden = false;
       decEl.innerHTML = `
-        <p style="margin:0 0 8px;font-size:12px;font-weight:600">${esc(top.question)}</p>
+        <p class="popover-decision-q">${esc(top.question)}</p>
         <div class="decision-options">
           ${(top.options || []).slice(0, 3).map(opt => `
-            <button type="button" ${ro || state.is_demo ? 'disabled' : ''} data-resolve-decision="${esc(top.decision_id)}" data-choice="${esc(opt)}" style="font-size:11px;padding:4px 8px">${esc(opt)}</button>
+            <button type="button" ${ro || state.is_demo ? 'disabled' : ''} data-resolve-decision="${esc(top.decision_id)}" data-choice="${esc(opt)}">${esc(opt)}</button>
           `).join('')}
         </div>
       `;
@@ -272,17 +286,20 @@
             </button>
           `;
         }).join('')
-      : `<p class="empty-note" style="margin:0">${t('popoverNoTasks')}</p>`;
+      : `<p class="empty-note">${t('popoverNoTasks')}</p>`;
   }
 
   function renderDecisions() {
     const list = (state?.decisions || []).filter(d => d.status === 'pending');
     const ro = !!state?.read_only_client;
+    const container = $('decisionsList');
+    const section = container?.closest('section');
+    if (section) section.dataset.empty = String(!list.length);
     if (!list.length) {
-      $('decisionsList').innerHTML = `<p class="empty-note">${t('decisionsEmpty')}</p>`;
+      container.innerHTML = '';
       return;
     }
-    $('decisionsList').innerHTML = list.map(d => `
+    container.innerHTML = list.map(d => `
       <div class="decision-card">
         <p>${esc(d.question)}</p>
         <div class="decision-options">
@@ -330,7 +347,7 @@
       if (q && !`${task.title} ${task.project} ${task.notes} ${task.task_id}`.toLowerCase().includes(q)) return false;
       return true;
     });
-    $('taskCount').textContent = `${tasks.length}`;
+    if ($('taskCount')) $('taskCount').textContent = `${tasks.length}`;
     if (!tasks.length) {
       $('tasksList').innerHTML = `<p class="empty-note">${t('tasksEmpty')}</p>`;
       return;
@@ -343,7 +360,6 @@
       blocked: t('statusBlocked'),
     }[s] || s);
 
-    const stageOrder = ['intake', 'plan', 'execute', 'review', 'done'];
     const stageLabel = s => ({
       intake: t('stageIntake'),
       plan: t('stagePlan'),
@@ -357,11 +373,6 @@
       const color = starColor(rInfo.color);
       const pct = Math.max(0, Math.min(100, Number(task.progress) || 50));
       const canMutate = !ro && !state.is_demo && task.status !== 'done';
-      const curStageIdx = Math.max(0, stageOrder.indexOf(task.status === 'done' ? 'done' : (task.stage || 'execute')));
-      const pipelineHtml = stageOrder.map((st, idx) => {
-        const cls = idx < curStageIdx ? 'passed' : idx === curStageIdx ? 'current' : '';
-        return `<span class="pipe-step ${cls}" title="${esc(stageLabel(st))}"></span>`;
-      }).join('');
 
       return `
         <article class="task-row" style="--task-color:${esc(color)}">
@@ -373,7 +384,6 @@
             </div>
             <span class="badge" data-status="${esc(task.status)}">${esc(statusLabel(task.status))} · ${pct}%</span>
           </div>
-          <div class="task-pipeline" aria-hidden="true">${pipelineHtml}</div>
           <div class="task-meta">
             <span>${esc(task.task_id)}</span>
             <span>${esc(rInfo.name || task.owner)}</span>
@@ -406,14 +416,14 @@
       ? `<ul class="feed-list">${task.events.slice().reverse().map(ev => `<li><div class="feed-meta"><span>${esc((ev.at || '').slice(11, 19))}</span></div><p>${esc(ev.detail)}</p></li>`).join('')}</ul>`
       : '<p class="empty-note">—</p>';
     $('taskDetailBody').innerHTML = `
-      <div class="task-meta" style="margin-bottom:10px">
+      <div class="task-meta">
         <span>${esc(roles[task.owner]?.name || task.owner)}</span>
         <span>${esc(task.project)}</span>
         <span>${esc(task.track)}</span>
         <span>${task.progress ?? 0}%</span>
       </div>
-      ${task.notes ? `<p style="font-size:13px;line-height:1.5;margin:0 0 12px">${esc(task.notes)}</p>` : ''}
-      <h3 style="font-size:12px;color:var(--ink-3);margin:0 0 8px">${t('detailEvents')}</h3>
+      ${task.notes ? `<p class="detail-notes">${esc(task.notes)}</p>` : ''}
+      <h3 class="detail-subhead">${t('detailEvents')}</h3>
       ${evHtml}
     `;
     $('taskDetailDialog').showModal();
@@ -435,7 +445,7 @@
       : `<li class="empty-note">${t('dispatchesEmpty')}</li>`;
 
     const budget = state?.routing?.gate_budget || { remaining: 0, limit: 3 };
-    $('gatesBudget').textContent = `${t('gatesBudget')}: ${budget.remaining}/${budget.limit}`;
+    if ($('gatesBudget')) $('gatesBudget').textContent = `${t('gatesBudget')}: ${budget.remaining}/${budget.limit}`;
     const gates = state?.gates || [];
     $('gatesFeed').innerHTML = gates.length
       ? gates.slice(0, 8).map(g => `
@@ -453,6 +463,7 @@
   function renderRoleCustomizer() {
     const roles = state?.config?.roles || {};
     const form = $('rolesForm');
+    if (!form) return;
     if (form.dataset.bound === '1' && document.activeElement?.closest('#rolesForm')) return;
     form.innerHTML = ['hub', 'executor', 'advisor'].map(id => {
       const r = roles[id] || {};
@@ -475,13 +486,15 @@
     const demoBtn = $('demoToggle');
     const isDemo = !!state?.is_demo;
     const ro = !!state?.read_only_client;
-    pill.dataset.mode = isDemo ? 'demo' : 'live';
-    $('statusText').textContent = isDemo ? t('statusDemo') : t('statusLive');
-    $('readOnlyPill').hidden = !ro;
-    $('newTaskBtn').hidden = ro;
-    demoBtn.disabled = ro;
-    demoBtn.setAttribute('aria-pressed', String(isDemo));
-    demoBtn.textContent = isDemo ? t('btnDemoOn') : t('btnDemoOff');
+    if (pill) pill.dataset.mode = isDemo ? 'demo' : 'live';
+    if ($('statusText')) $('statusText').textContent = isDemo ? t('statusDemo') : t('statusLive');
+    if ($('readOnlyPill')) $('readOnlyPill').hidden = !ro;
+    if ($('newTaskBtn')) $('newTaskBtn').hidden = ro;
+    if (demoBtn) {
+      demoBtn.disabled = ro;
+      demoBtn.setAttribute('aria-pressed', String(isDemo));
+      demoBtn.textContent = isDemo ? t('btnDemoOn') : t('btnDemoOff');
+    }
   }
 
   function renderAll() {
@@ -510,9 +523,9 @@
       const roles = state?.config?.roles || {};
       const ids = ['hub', 'executor', 'advisor'];
       const colors = {
-        hub: starColor(roles.hub?.color || '#68A8FF'),
-        executor: starColor(roles.executor?.color || '#3AD6B4'),
-        advisor: starColor(roles.advisor?.color || '#E89558'),
+        hub: starColor(roles.hub?.color || '#7EA4FF'),
+        executor: starColor(roles.executor?.color || '#5ED6B2'),
+        advisor: starColor(roles.advisor?.color || '#FFA45E'),
       };
       const names = {
         hub: roles.hub?.name || 'Hub',
@@ -526,11 +539,11 @@
         const start = angle;
         angle += sweep;
         if (sweep < 0.01) return '';
-        const trim = Math.min(sweep * 0.4, 0.05);
+        const trim = Math.min(sweep * 0.4, 0.045);
         const a0 = start + trim;
         const a1 = angle - trim;
         const pt = a => `${(100 + 80 * Math.cos(a)).toFixed(2)} ${(100 + 80 * Math.sin(a)).toFixed(2)}`;
-        return `<path d="M ${pt(a0)} A 80 80 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${pt(a1)}" fill="none" stroke="${colors[id]}" stroke-width="16" stroke-linecap="round"/>`;
+        return `<path d="M ${pt(a0)} A 80 80 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${pt(a1)}" fill="none" stroke="${colors[id]}" stroke-width="12" stroke-linecap="round"/>`;
       }).join('');
 
       $('donutWrap').innerHTML = `
@@ -558,12 +571,12 @@
       const grid = [0, 0.5, 1].map(f => `<path d="M ${left} ${190 - f * 170} H ${w - 10}"/><text x="4" y="${194 - f * 170}">${compact(maxVal * f)}</text>`).join('');
       const bars = series.map((r, idx) => {
         const x = left + (idx + 0.5) * step;
-        const bw = Math.min(24, step * 0.56);
+        const bw = Math.min(22, step * 0.52);
         let y = 190;
         const segs = ids.map(id => {
           const h = 170 * (r[id] || 0) / maxVal;
           y -= h;
-          return h > 0.5 ? `<rect x="${(x - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, h - 1.5).toFixed(1)}" rx="3" fill="${colors[id]}"/>` : '';
+          return h > 0.5 ? `<rect x="${(x - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, h - 1.5).toFixed(1)}" rx="2.5" fill="${colors[id]}"/>` : '';
         }).join('');
         return `<g>${segs}<text x="${x.toFixed(1)}" y="208" text-anchor="middle">${esc(r.label)}</text></g>`;
       }).join('');
@@ -585,7 +598,7 @@
       const info = await api('/api/remote-info');
       if (!info.lan_enabled) {
         $('lanBody').innerHTML = `
-          <p style="font-size:13px;margin:8px 0">${t('lanLocalOnly')}</p>
+          <p class="lan-note">${t('lanLocalOnly')}</p>
           <code class="code-snippet">bash scripts/start.sh --lan --read-only-lan</code>
           <p class="empty-note">${t('lanFirewall')}</p>
           <code class="code-snippet">scripts\\start.cmd -Lan -ReadOnlyLan -Open</code>
@@ -597,7 +610,7 @@
         ...info.orbit_urls.map(u => ({ label: '3D Orbit', url: u })),
       ];
       $('lanBody').innerHTML = `
-        <p style="font-size:13px;margin:8px 0">${t('lanActiveNote')}</p>
+        <p class="lan-note">${t('lanActiveNote')}</p>
         <p class="empty-note">${t('lanFirewall')}</p>
         ${rows.map(r => `
           <div class="lan-url-row">
@@ -605,7 +618,7 @@
             <button type="button" data-copy-text="${esc(r.url)}">${t('lanCopy')}</button>
           </div>
         `).join('')}
-        <p class="empty-note" style="margin-top:10px">${info.read_only_lan ? t('lanReadOnlyOn') : t('lanReadOnlyOff')}</p>
+        <p class="empty-note">${info.read_only_lan ? t('lanReadOnlyOn') : t('lanReadOnlyOff')}</p>
       `;
     } catch (e) {
       $('lanBody').innerHTML = `<p class="empty-note">${esc(e.message)}</p>`;
@@ -653,8 +666,8 @@
       renderAll();
       if (activeTab === 'usage') loadTokens();
     } catch {
-      $('statusPill').dataset.mode = 'offline';
-      $('statusText').textContent = t('statusOffline');
+      if ($('statusPill')) $('statusPill').dataset.mode = 'offline';
+      if ($('statusText')) $('statusText').textContent = t('statusOffline');
       orbitScene.offline();
     } finally {
       if (!document.hidden) {
@@ -667,6 +680,28 @@
     if (document.hidden) clearTimeout(pollTimer);
     else refresh();
   });
+
+  // Topbar scroll hairline cue
+  const syncScrollState = () => {
+    document.body.dataset.scrolled = window.scrollY > 12 ? '1' : '0';
+  };
+  window.addEventListener('scroll', syncScrollState, { passive: true });
+  syncScrollState();
+
+  // Horizon telemetry strip hover -> sky highlight coupling
+  const quotaGridEl = $('quotaGrid');
+  if (quotaGridEl) {
+    quotaGridEl.addEventListener('mouseover', e => {
+      const card = e.target.closest('[data-focus-star]');
+      if (card) orbitScene.highlightStar?.(card.dataset.focusStar);
+    });
+    quotaGridEl.addEventListener('mouseout', e => {
+      const card = e.target.closest('[data-focus-star]');
+      if (!card) return;
+      const toCard = e.relatedTarget?.closest?.('[data-focus-star]');
+      if (toCard !== card) orbitScene.highlightStar?.(toCard ? toCard.dataset.focusStar : null);
+    });
+  }
 
   // Event bindings
   $('menuBarBtn').onclick = e => { e.stopPropagation(); toggleMenuBar(); };

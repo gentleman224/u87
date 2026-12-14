@@ -1,127 +1,158 @@
-/* TriBody 3D Gravitational Three-Body Physics Engine
+/* TriBody 3D Gravitational Three-Body Physics Engine (v2 — Night Observatory)
  *
- * Implements a real-time 4th-order Runge-Kutta (RK4) three-body gravitational
- * integrator with Plummer softening, soft-boundary confinement, energy
- * thermostatting, and three orbital regimes:
- *   - 'chaos'  : True 3D chaotic three-body gravitational dance (乱纪元)
- *   - 'stable' : Chenciner-Montgomery Figure-8 choreographic resonance (恒纪元)
- *   - 'syzygy' : Harmonic audit alignment with gentle micro-libration (三星连珠)
+ * Implements a real-time adaptive-substep 4th-order Runge-Kutta (RK4) three-body
+ * gravitational integrator with:
+ *   - 'chaos'  : Genuine 3D chaotic three-body gravity with tight periastron
+ *                slingshots and poetic close-encounter time dilation (乱纪元)
+ *   - 'stable' : Authentic Chenciner-Montgomery Figure-8 Newtonian choreography
+ *                with whisper-light secular drift stabilization (恒纪元)
+ *   - 'syzygy' : Harmonic mutual-review alignment with gentle 3D libration (三星连珠)
  *
- * Also computes the 3D spacetime gravitational potential well U(x, z) and
- * expanding gravitational wave ripples for real-time interactive perturbation.
+ * Uses preallocated Float32Array ring buffers (720 samples/body) with adaptive
+ * arc-length + time sampling for continuous, zero-bead calligraphic orbital trails.
  */
 (() => {
   'use strict';
 
   const IDS = ['hub', 'executor', 'advisor'];
-  const G = 1.28;
-  const SOFTENING_SQ = 0.22;
-  const TRAIL_MAX = 140;
+  const G_CHAOS = 1.18;
+  const SOFTENING_SQ = 0.045;
+  const CORE_EXCLUSION = 0.18;
+  const TRAIL_MAX = 720;
 
-  // Chenciner-Montgomery figure-8 classic planar initial conditions (scaled & gently tilted in 3D)
+  // Classical Chenciner-Montgomery Figure-8 planar initial conditions (m1 = m2 = m3 = 1, G = 1)
   const FIG8_POS = [
-    [-0.97000436, 0.24308753, 0.0],
-    [0.97000436, -0.24308753, 0.0],
-    [0.0, 0.0, 0.0],
+    [-0.97000436, 0.24308753],
+    [0.97000436, -0.24308753],
+    [0.0, 0.0],
   ];
   const FIG8_VEL = [
-    [0.466203685, 0.43236573, 0.0],
-    [0.466203685, 0.43236573, 0.0],
-    [-0.93240737, -0.86473146, 0.0],
+    [0.466203685, 0.43236573],
+    [0.466203685, 0.43236573],
+    [-0.93240737, -0.86473146],
   ];
+  const FIG8_SCALE = 1.46;
+  const FIG8_TILT = 0.42;
+  const FIG8_COS_T = Math.cos(FIG8_TILT);
+  const FIG8_SIN_T = Math.sin(FIG8_TILT);
+  const FIG8_PERIOD = 6.32591398 * Math.pow(FIG8_SCALE, 1.5);
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  function makeBody(id, baseMass, activity, quota) {
+    return {
+      id,
+      pos: [0, 0, 0],
+      vel: [0, 0, 0],
+      baseMass,
+      mass: baseMass,
+      activity,
+      quota,
+      // Zero-GC typed ring buffer for calligraphic trails
+      trailX: new Float32Array(TRAIL_MAX),
+      trailY: new Float32Array(TRAIL_MAX),
+      trailZ: new Float32Array(TRAIL_MAX),
+      trailSpd: new Float32Array(TRAIL_MAX),
+      trailHead: 0,
+      trailCount: 0,
+      lastSamplePos: [0, 0, 0],
+    };
+  }
 
   function createEngine(initialRegime = 'chaos') {
     let regime = initialRegime;
     let simTime = 0;
-    let trailAccum = 0;
-    let chaosIndex = 0.42;
-    let minDistance = 1.5;
+    let trailTimeAccum = 0;
+    let chaosIndex = 0.46;
+    let minDistance = 1.4;
+    let timeScale = 1.0;
+    let stableBlend = 0; // smooth transition into genuine C-M Figure-8
     let activeLinks = [];
     const waves = [];
 
     const bodies = {
-      hub: {
-        id: 'hub',
-        pos: [0, 0, 0],
-        vel: [0, 0, 0],
-        baseMass: 1.22,
-        mass: 1.22,
-        activity: 0.3,
-        quota: 0.75,
-        trail: [],
-      },
-      executor: {
-        id: 'executor',
-        pos: [0, 0, 0],
-        vel: [0, 0, 0],
-        baseMass: 1.0,
-        mass: 1.0,
-        activity: 0.4,
-        quota: 0.65,
-        trail: [],
-      },
-      advisor: {
-        id: 'advisor',
-        pos: [0, 0, 0],
-        vel: [0, 0, 0],
-        baseMass: 1.06,
-        mass: 1.06,
-        activity: 0.2,
-        quota: 0.60,
-        trail: [],
-      },
+      hub: makeBody('hub', 1.18, 0.3, 0.77),
+      executor: makeBody('executor', 1.0, 0.4, 0.61),
+      advisor: makeBody('advisor', 1.08, 0.2, 0.56),
     };
 
-    function clearTrails() {
-      for (const id of IDS) bodies[id].trail.length = 0;
-    }
+    // Reference ghost state for true Chenciner-Montgomery Figure-8 secular stabilization
+    const fig8RefPos = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    const fig8RefVel = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
 
-    function seedChaotic() {
-      // Non-planar 3D initial state engineered for dramatic binary swaps, wide parallax & slingshots
-      bodies.hub.pos = [-1.22, 0.28, 0.42];
-      bodies.hub.vel = [0.30, 0.16, -0.74];
-
-      bodies.executor.pos = [1.34, -0.22, 0.34];
-      bodies.executor.vel = [-0.16, 0.34, 0.66];
-
-      bodies.advisor.pos = [-0.10, 0.12, -1.32];
-      bodies.advisor.vel = [-0.20, -0.46, 0.14];
-
-      normalizeMomentumAndCOM();
-      clearTrails();
-      prewarm(2.8);
-    }
-
-    function seedFigure8() {
-      // Scale & incline figure-8 into 3D space so parallax and depth read vividly
-      const scale = 1.62;
-      const tilt = 0.42;
-      const cosT = Math.cos(tilt);
-      const sinT = Math.sin(tilt);
-      const vScale = Math.sqrt(G / scale) * 1.15;
-
-      IDS.forEach((id, i) => {
-        const px = FIG8_POS[i][0] * scale;
-        const pz = FIG8_POS[i][1] * scale;
+    function initFig8Reference() {
+      const vScale = 1.0 / Math.sqrt(FIG8_SCALE);
+      for (let i = 0; i < 3; i++) {
+        const px = FIG8_POS[i][0] * FIG8_SCALE;
+        const pz = FIG8_POS[i][1] * FIG8_SCALE;
         const vx = FIG8_VEL[i][0] * vScale;
         const vz = FIG8_VEL[i][1] * vScale;
-        bodies[id].pos = [px, pz * sinT, pz * cosT];
-        bodies[id].vel = [vx, vz * sinT, vz * cosT];
-      });
-      normalizeMomentumAndCOM();
-      clearTrails();
-      prewarm(2.4);
+        fig8RefPos[i] = [px, pz * FIG8_SIN_T, pz * FIG8_COS_T];
+        fig8RefVel[i] = [vx, vz * FIG8_SIN_T, vz * FIG8_COS_T];
+      }
     }
 
-    function seedSyzygy() {
-      bodies.hub.pos = [-1.05, 0.18, 0.45];
-      bodies.hub.vel = [0.06, 0.04, -0.05];
-      bodies.executor.pos = [1.18, -0.14, 0.30];
-      bodies.executor.vel = [-0.05, -0.03, 0.06];
-      bodies.advisor.pos = [0.05, 0.48, -1.02];
-      bodies.advisor.vel = [-0.02, -0.02, -0.02];
-      clearTrails();
-      prewarm(0.8);
+    function stepFig8Reference(dt) {
+      // Exact Newtonian RK4 on unit masses in the tilted plane
+      const accOf = ps => {
+        const a = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+        for (let i = 0; i < 3; i++) {
+          for (let j = i + 1; j < 3; j++) {
+            const dx = ps[j][0] - ps[i][0];
+            const dy = ps[j][1] - ps[i][1];
+            const dz = ps[j][2] - ps[i][2];
+            const r2 = dx * dx + dy * dy + dz * dz + 1e-6;
+            const inv = 1.0 / (r2 * Math.sqrt(r2));
+            a[i][0] += dx * inv; a[i][1] += dy * inv; a[i][2] += dz * inv;
+            a[j][0] -= dx * inv; a[j][1] -= dy * inv; a[j][2] -= dz * inv;
+          }
+        }
+        return a;
+      };
+      const p0 = fig8RefPos.map(p => p.slice());
+      const v0 = fig8RefVel.map(v => v.slice());
+      const a1 = accOf(p0);
+      const p2 = p0.map((p, i) => [p[0] + v0[i][0] * dt * 0.5, p[1] + v0[i][1] * dt * 0.5, p[2] + v0[i][2] * dt * 0.5]);
+      const v2 = v0.map((v, i) => [v[0] + a1[i][0] * dt * 0.5, v[1] + a1[i][1] * dt * 0.5, v[2] + a1[i][2] * dt * 0.5]);
+      const a2 = accOf(p2);
+      const p3 = p0.map((p, i) => [p[0] + v2[i][0] * dt * 0.5, p[1] + v2[i][1] * dt * 0.5, p[2] + v2[i][2] * dt * 0.5]);
+      const v3 = v0.map((v, i) => [v[0] + a2[i][0] * dt * 0.5, v[1] + a2[i][1] * dt * 0.5, v[2] + a2[i][2] * dt * 0.5]);
+      const a3 = accOf(p3);
+      const p4 = p0.map((p, i) => [p[0] + v3[i][0] * dt, p[1] + v3[i][1] * dt, p[2] + v3[i][2] * dt]);
+      const v4 = v0.map((v, i) => [v[0] + a3[i][0] * dt, v[1] + a3[i][1] * dt, v[2] + a3[i][2] * dt]);
+      const a4 = accOf(p4);
+      for (let i = 0; i < 3; i++) {
+        for (let k = 0; k < 3; k++) {
+          fig8RefPos[i][k] = p0[i][k] + (dt / 6) * (v0[i][k] + 2 * v2[i][k] + 2 * v3[i][k] + v4[i][k]);
+          fig8RefVel[i][k] = v0[i][k] + (dt / 6) * (a1[i][k] + 2 * a2[i][k] + 2 * a3[i][k] + a4[i][k]);
+        }
+      }
+    }
+
+    function clearTrails() {
+      for (const id of IDS) {
+        const b = bodies[id];
+        b.trailHead = 0;
+        b.trailCount = 0;
+        b.lastSamplePos[0] = b.pos[0];
+        b.lastSamplePos[1] = b.pos[1];
+        b.lastSamplePos[2] = b.pos[2];
+      }
+    }
+
+    function pushTrailSample(b) {
+      const idx = b.trailHead;
+      b.trailX[idx] = b.pos[0];
+      b.trailY[idx] = b.pos[1];
+      b.trailZ[idx] = b.pos[2];
+      b.trailSpd[idx] = Math.hypot(b.vel[0], b.vel[1], b.vel[2]);
+      b.trailHead = (idx + 1) % TRAIL_MAX;
+      if (b.trailCount < TRAIL_MAX) b.trailCount++;
+      b.lastSamplePos[0] = b.pos[0];
+      b.lastSamplePos[1] = b.pos[1];
+      b.lastSamplePos[2] = b.pos[2];
     }
 
     function normalizeMomentumAndCOM() {
@@ -130,13 +161,10 @@
       let vx = 0, vy = 0, vz = 0;
       for (const id of IDS) {
         const b = bodies[id];
-        totalM += b.mass;
-        cx += b.pos[0] * b.mass;
-        cy += b.pos[1] * b.mass;
-        cz += b.pos[2] * b.mass;
-        vx += b.vel[0] * b.mass;
-        vy += b.vel[1] * b.mass;
-        vz += b.vel[2] * b.mass;
+        const m = regime === 'stable' ? 1.0 : b.mass;
+        totalM += m;
+        cx += b.pos[0] * m; cy += b.pos[1] * m; cz += b.pos[2] * m;
+        vx += b.vel[0] * m; vy += b.vel[1] * m; vz += b.vel[2] * m;
       }
       if (totalM <= 0) return;
       cx /= totalM; cy /= totalM; cz /= totalM;
@@ -148,12 +176,56 @@
       }
     }
 
+    function seedChaotic() {
+      // Non-planar 3D initial state tuned for sweeping outer arcs, tight binary pairs & dramatic slingshots
+      bodies.hub.pos = [-1.26, 0.24, 0.44];
+      bodies.hub.vel = [0.24, 0.14, -0.78];
+
+      bodies.executor.pos = [1.34, -0.22, 0.36];
+      bodies.executor.vel = [-0.22, 0.30, 0.68];
+
+      bodies.advisor.pos = [-0.08, 0.10, -1.30];
+      bodies.advisor.vel = [-0.06, -0.44, 0.16];
+
+      timeScale = 1.0;
+      stableBlend = 0;
+      normalizeMomentumAndCOM();
+      clearTrails();
+      prewarm(6.6);
+    }
+
+    function seedFigure8() {
+      initFig8Reference();
+      IDS.forEach((id, i) => {
+        bodies[id].pos = fig8RefPos[i].slice();
+        bodies[id].vel = fig8RefVel[i].slice();
+      });
+      timeScale = 1.0;
+      stableBlend = 0;
+      normalizeMomentumAndCOM();
+      clearTrails();
+      prewarm(FIG8_PERIOD * 0.88);
+    }
+
+    function seedSyzygy() {
+      bodies.hub.pos = [-1.24, 0.16, 0.34];
+      bodies.hub.vel = [0.04, 0.02, -0.03];
+      bodies.executor.pos = [1.24, -0.16, -0.34];
+      bodies.executor.vel = [-0.04, -0.02, 0.03];
+      bodies.advisor.pos = [0.0, 0.02, 0.0];
+      bodies.advisor.vel = [0.0, 0.0, 0.0];
+      timeScale = 1.0;
+      stableBlend = 0;
+      clearTrails();
+      prewarm(2.6);
+    }
+
     function linkCoupling(idA, idB) {
       for (let i = 0; i < activeLinks.length; i++) {
         const l = activeLinks[i];
         if (!l.active) continue;
         if ((l.source === idA && l.target === idB) || (l.source === idB && l.target === idA)) {
-          return 1.2;
+          return 1.14;
         }
       }
       return 1.0;
@@ -161,66 +233,56 @@
 
     function computeAccelerations(positions, velocities, t) {
       const acc = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
-      const masses = IDS.map(id => (regime === 'stable' ? 1.05 : bodies[id].mass));
 
       if (regime === 'syzygy') {
-        // Smooth harmonic choreography with breathing orbital depth
+        // Poetic collinear syzygy with slow orbital precession and quiet harmonic breathing
+        const precess = t * 0.16;
+        const cosP = Math.cos(precess);
+        const sinP = Math.sin(precess);
+        const span = 1.28 + 0.14 * Math.sin(t * 0.42);
+        const lift = 0.18 * Math.cos(t * 0.35);
         const targets = [
-          [-1.08 + 0.16 * Math.sin(t * 0.55), 0.12 + 0.14 * Math.cos(t * 0.48), 0.44 + 0.18 * Math.sin(t * 0.42)],
-          [1.16 + 0.14 * Math.cos(t * 0.50), -0.16 + 0.12 * Math.sin(t * 0.62), 0.24 + 0.18 * Math.cos(t * 0.45)],
-          [-0.08 + 0.18 * Math.sin(t * 0.38 + 1.2), 0.44 + 0.14 * Math.sin(t * 0.52), -1.04 + 0.16 * Math.cos(t * 0.40)],
+          [-span * cosP, lift, -span * sinP],
+          [span * cosP, -lift, span * sinP],
+          [0.14 * Math.sin(t * 0.55), 0.16 * Math.sin(t * 0.46 + 0.9), 0.14 * Math.cos(t * 0.52)],
         ];
         for (let i = 0; i < 3; i++) {
           const p = positions[i];
           const v = velocities[i];
           const tg = targets[i];
-          acc[i][0] = (tg[0] - p[0]) * 3.4 - v[0] * 2.2;
-          acc[i][1] = (tg[1] - p[1]) * 3.4 - v[1] * 2.2;
-          acc[i][2] = (tg[2] - p[2]) * 3.4 - v[2] * 2.2;
+          acc[i][0] = (tg[0] - p[0]) * 3.1 - v[0] * 2.4;
+          acc[i][1] = (tg[1] - p[1]) * 3.1 - v[1] * 2.4;
+          acc[i][2] = (tg[2] - p[2]) * 3.1 - v[2] * 2.4;
         }
         return acc;
       }
 
       if (regime === 'stable') {
-        // Stabilized 3D Figure-8 choreography (real gravity + very gentle guide rail)
-        const scale = 1.42;
-        const tilt = 0.44;
-        const cosT = Math.cos(tilt);
-        const sinT = Math.sin(tilt);
-        const omega = 0.54;
-        for (let i = 0; i < 3; i++) {
-          const phase = t * omega + (i * Math.PI * 2) / 3;
-          // Lemniscate of Gerono parametric approximation of figure-8 in 3D
-          const lx = scale * Math.sin(phase);
-          const lz = scale * 0.52 * Math.sin(2 * phase);
-          const ly = 0.24 * Math.cos(phase * 1.5 + i);
-          const tx = lx;
-          const ty = lz * sinT + ly;
-          const tz = lz * cosT;
-          acc[i][0] += (tx - positions[i][0]) * 2.8 - velocities[i][0] * 1.15;
-          acc[i][1] += (ty - positions[i][1]) * 2.8 - velocities[i][1] * 1.15;
-          acc[i][2] += (tz - positions[i][2]) * 2.8 - velocities[i][2] * 1.15;
-        }
-        // Blend subtle real mutual gravity perturbation so stars subtly bow toward one another
+        // Genuine Newtonian Chenciner-Montgomery Figure-8 gravity + tiny secular phase guard
         for (let i = 0; i < 3; i++) {
           for (let j = i + 1; j < 3; j++) {
             const dx = positions[j][0] - positions[i][0];
             const dy = positions[j][1] - positions[i][1];
             const dz = positions[j][2] - positions[i][2];
-            const d2 = dx * dx + dy * dy + dz * dz + 0.55;
-            const inv = 0.35 / (d2 * Math.sqrt(d2));
-            acc[i][0] += dx * inv * masses[j];
-            acc[i][1] += dy * inv * masses[j];
-            acc[i][2] += dz * inv * masses[j];
-            acc[j][0] -= dx * inv * masses[i];
-            acc[j][1] -= dy * inv * masses[i];
-            acc[j][2] -= dz * inv * masses[i];
+            const r2 = dx * dx + dy * dy + dz * dz + 1e-4;
+            const inv = 1.0 / (r2 * Math.sqrt(r2));
+            acc[i][0] += dx * inv; acc[i][1] += dy * inv; acc[i][2] += dz * inv;
+            acc[j][0] -= dx * inv; acc[j][1] -= dy * inv; acc[j][2] -= dz * inv;
           }
+        }
+        // Gentle capture gain during transition, decaying to whisper-light 0.08 secular lock
+        const kp = 0.08 + stableBlend * 3.2;
+        const kd = 0.06 + stableBlend * 2.4;
+        for (let i = 0; i < 3; i++) {
+          acc[i][0] += (fig8RefPos[i][0] - positions[i][0]) * kp + (fig8RefVel[i][0] - velocities[i][0]) * kd;
+          acc[i][1] += (fig8RefPos[i][1] - positions[i][1]) * kp + (fig8RefVel[i][1] - velocities[i][1]) * kd;
+          acc[i][2] += (fig8RefPos[i][2] - positions[i][2]) * kp + (fig8RefVel[i][2] - velocities[i][2]) * kd;
         }
         return acc;
       }
 
-      // CHAOS REGIME: Genuine 3D Newtonian three-body gravity with safe astrophysical bounds
+      // CHAOS REGIME: Genuine 3D Newtonian three-body gravity with tight slingshot geometry
+      const masses = IDS.map(id => bodies[id].mass);
       for (let i = 0; i < 3; i++) {
         for (let j = i + 1; j < 3; j++) {
           const dx = positions[j][0] - positions[i][0];
@@ -230,13 +292,12 @@
           const dist = Math.sqrt(r2) || 1e-4;
           const couple = linkCoupling(IDS[i], IDS[j]);
 
-          // Pairwise softened gravity
           const denom = Math.pow(r2 + SOFTENING_SQ, 1.5);
-          let f = (G * couple) / denom;
+          let f = (G_CHAOS * couple) / denom;
 
-          // Short-range stellar core exclusion (prevents visual clipping while preserving slingshot drama)
-          if (dist < 0.78) {
-            const push = (0.78 - dist) * 4.2 / dist;
+          // Ultra-tight core exclusion so stars whip dramatically without numerical blowup
+          if (dist < CORE_EXCLUSION) {
+            const push = ((CORE_EXCLUSION - dist) * 14.0) / dist;
             f -= push;
           }
 
@@ -250,32 +311,30 @@
         }
       }
 
-      // Soft gravitational basin so the three stars never escape the observatory viewport
+      // Soft celestial containment basin + gentle speed band so chaos stays vast & perpetual
       for (let i = 0; i < 3; i++) {
         const p = positions[i];
         const v = velocities[i];
         const r = Math.hypot(p[0], p[1], p[2]);
-        const rMax = 1.98;
+        const rMax = 2.02;
         if (r > rMax) {
           const over = r - rMax;
-          const pull = -(0.85 * over + 1.1 * over * over) / r;
+          const pull = -(0.72 * over + 1.05 * over * over) / r;
           acc[i][0] += p[0] * pull;
           acc[i][1] += p[1] * pull;
           acc[i][2] += p[2] * pull;
         }
-        // Gentle galactic-plane restoring force on Y so 3D depth stays dramatic without leaving frame
-        if (Math.abs(p[1]) > 0.78) {
-          acc[i][1] -= Math.sign(p[1]) * (Math.abs(p[1]) - 0.78) * 1.9;
+        if (Math.abs(p[1]) > 0.92) {
+          acc[i][1] -= Math.sign(p[1]) * (Math.abs(p[1]) - 0.92) * 1.65;
         }
-        // Gentle speed thermostat to keep kinetic motion perpetually elegant
         const speed = Math.hypot(v[0], v[1], v[2]);
-        if (speed > 1.75) {
-          const drag = (1.75 - speed) * 0.9;
+        if (speed > 2.35) {
+          const drag = (2.35 - speed) * 1.1;
           acc[i][0] += (v[0] / speed) * drag;
           acc[i][1] += (v[1] / speed) * drag;
           acc[i][2] += (v[2] / speed) * drag;
-        } else if (speed < 0.36 && speed > 1e-4) {
-          const boost = (0.36 - speed) * 0.45;
+        } else if (speed < 0.34 && speed > 1e-4) {
+          const boost = (0.34 - speed) * 0.42;
           acc[i][0] += (v[0] / speed) * boost;
           acc[i][1] += (v[1] / speed) * boost;
           acc[i][2] += (v[2] / speed) * boost;
@@ -286,6 +345,13 @@
     }
 
     function rk4Step(dt) {
+      if (regime === 'stable') {
+        stepFig8Reference(dt);
+        if (stableBlend > 0) {
+          stableBlend = Math.max(0, stableBlend - dt * 0.72);
+        }
+      }
+
       const p0 = IDS.map(id => bodies[id].pos.slice());
       const v0 = IDS.map(id => bodies[id].vel.slice());
 
@@ -311,44 +377,48 @@
         }
       });
 
-      // Gently pull center of mass back toward origin so the constellation stays framed
-      if (regime === 'chaos') {
-        let totalM = 0, cx = 0, cy = 0, cz = 0;
+      // Keep exact barycenter gently anchored at world origin [0, 0, 0]
+      let totalM = 0, cx = 0, cy = 0, cz = 0;
+      for (const id of IDS) {
+        const b = bodies[id];
+        const m = regime === 'stable' ? 1.0 : b.mass;
+        totalM += m;
+        cx += b.pos[0] * m; cy += b.pos[1] * m; cz += b.pos[2] * m;
+      }
+      if (totalM > 0) {
+        const corr = Math.min(0.14, dt * 2.2);
+        cx = (cx / totalM) * corr;
+        cy = (cy / totalM) * corr;
+        cz = (cz / totalM) * corr;
         for (const id of IDS) {
-          const b = bodies[id];
-          totalM += b.mass;
-          cx += b.pos[0] * b.mass;
-          cy += b.pos[1] * b.mass;
-          cz += b.pos[2] * b.mass;
-        }
-        if (totalM > 0) {
-          const corr = Math.min(0.08, dt * 1.2);
-          cx = (cx / totalM) * corr;
-          cy = (cy / totalM) * corr;
-          cz = (cz / totalM) * corr;
-          for (const id of IDS) {
-            bodies[id].pos[0] -= cx;
-            bodies[id].pos[1] -= cy;
-            bodies[id].pos[2] -= cz;
-          }
+          bodies[id].pos[0] -= cx;
+          bodies[id].pos[1] -= cy;
+          bodies[id].pos[2] -= cz;
         }
       }
 
       simTime += dt;
     }
 
-    function recordTrails() {
+    function recordAdaptiveTrails(dt) {
+      trailTimeAccum += dt;
+      const forceTick = trailTimeAccum >= 0.022;
+      if (forceTick) trailTimeAccum = 0;
+
       for (const id of IDS) {
         const b = bodies[id];
-        const spd = Math.hypot(b.vel[0], b.vel[1], b.vel[2]);
-        b.trail.push([b.pos[0], b.pos[1], b.pos[2], spd]);
-        if (b.trail.length > TRAIL_MAX) {
-          b.trail.shift();
+        const dx = b.pos[0] - b.lastSamplePos[0];
+        const dy = b.pos[1] - b.lastSamplePos[1];
+        const dz = b.pos[2] - b.lastSamplePos[2];
+        const movedSq = dx * dx + dy * dy + dz * dz;
+        // Record by arc-length (0.017u) so tight slingshots stay razor-smooth, or periodic tick
+        if (b.trailCount === 0 || movedSq >= 0.00029 || (forceTick && movedSq >= 0.000015)) {
+          pushTrailSample(b);
         }
       }
     }
 
-    function updateMetrics() {
+    function updateMetrics(wallDt, reducedMotion) {
       let dMin = Infinity;
       let dMax = 0;
       let maxSpd = 0;
@@ -363,50 +433,65 @@
         }
       }
       minDistance = dMin;
+
+      // Close-encounter time dilation (only in chaos regime & when motion is not reduced)
+      if (reducedMotion || regime !== 'chaos') {
+        timeScale = 1.0;
+      } else {
+        const thresh = 0.88;
+        let targetScale = 1.0;
+        if (dMin < thresh) {
+          const tNorm = clamp((thresh - dMin) / 0.56, 0, 1);
+          const smooth = tNorm * tNorm * (3 - 2 * tNorm);
+          targetScale = 1.0 - smooth * 0.66; // down to ~0.34x at tight periastron
+        }
+        const rate = targetScale < timeScale ? 5.2 : 1.75; // crisp slow-in, graceful 1s release
+        const alpha = 1 - Math.exp(-rate * Math.max(0.001, wallDt));
+        timeScale += (targetScale - timeScale) * alpha;
+      }
+
       const rawChaos = regime === 'syzygy'
         ? 0.08
         : regime === 'stable'
-          ? 0.22
-          : Math.min(1, Math.max(0.15, (1.45 - dMin) * 0.65 + (maxSpd - 0.5) * 0.35 + (dMax - dMin) * 0.14));
+          ? 0.20
+          : clamp((1.38 - dMin) * 0.62 + (maxSpd - 0.55) * 0.30 + (dMax - dMin) * 0.12, 0.14, 1.0);
       chaosIndex = chaosIndex * 0.92 + rawChaos * 0.08;
     }
 
     function prewarm(seconds) {
-      const steps = Math.round(seconds / 0.025);
+      const h = 0.016;
+      const steps = Math.round(seconds / h);
       for (let i = 0; i < steps; i++) {
-        rk4Step(0.025);
-        if (i % 2 === 0) recordTrails();
+        rk4Step(h);
+        recordAdaptiveTrails(h);
       }
-      updateMetrics();
+      updateMetrics(0.016, false);
     }
 
-    function step(dtSeconds) {
-      const clamped = Math.min(0.08, Math.max(0, dtSeconds));
+    function step(dtSeconds, opts = {}) {
+      const clamped = clamp(dtSeconds, 0, 0.08);
       if (clamped <= 0) return;
 
-      // Substep RK4 for rock-solid orbital accuracy
-      const subSteps = clamped > 0.032 ? 3 : 2;
-      const h = clamped / subSteps;
+      const reducedMotion = !!opts.reducedMotion;
+      updateMetrics(clamped, reducedMotion);
+
+      const effectiveDt = clamped * (reducedMotion ? 0.25 : timeScale);
+      const subSteps = minDistance < 0.65 ? 6 : clamped > 0.03 ? 4 : 3;
+      const h = effectiveDt / subSteps;
+
       for (let s = 0; s < subSteps; s++) {
         rk4Step(h);
+        recordAdaptiveTrails(h);
       }
 
-      trailAccum += clamped;
-      if (trailAccum >= 0.038) {
-        trailAccum = 0;
-        recordTrails();
-      }
-
-      // Advance gravitational waves
+      // Advance subtle perturbation gravitational waves
       for (let i = waves.length - 1; i >= 0; i--) {
         waves[i].age += clamped;
-        waves[i].radius += clamped * 2.15;
+        waves[i].radius += clamped * 1.95;
         if (waves[i].age > waves[i].duration) {
           waves.splice(i, 1);
         }
       }
-
-      updateMetrics();
     }
 
     function setTelemetry(nodes = [], links = []) {
@@ -414,12 +499,11 @@
       for (const n of nodes) {
         const b = bodies[n.id];
         if (!b) continue;
-        const pct = typeof n.remaining_pct === 'number' ? Math.max(0.1, Math.min(1, n.remaining_pct / 100)) : 0.65;
+        const pct = typeof n.remaining_pct === 'number' ? clamp(n.remaining_pct / 100, 0.1, 1) : 0.65;
         const conc = Math.min(6, Number(n.concurrent) || 0);
         b.quota = pct;
         b.activity = Math.min(1, (n.active ? 0.45 : 0.08) + conc * 0.14);
-        // Active & healthy stars carry slightly stronger gravitational presence
-        b.mass = b.baseMass * (0.86 + pct * 0.18 + b.activity * 0.24);
+        b.mass = b.baseMass * (0.88 + pct * 0.16 + b.activity * 0.20);
       }
     }
 
@@ -427,23 +511,26 @@
       if (!['chaos', 'stable', 'syzygy'].includes(nextRegime)) return;
       if (nextRegime === regime) return;
       regime = nextRegime;
-      // Inject a clean transition ripple without jarring teleportation
-      waves.push({ x: 0, z: 0, radius: 0.15, age: 0, duration: 2.2, strength: 0.22 });
-      if (regime === 'chaos') {
-        // Give a crisp 3D slingshot kick if coming from calm alignment
-        bodies.hub.vel[0] += 0.36;
-        bodies.hub.vel[2] -= 0.42;
-        bodies.executor.vel[0] -= 0.22;
+      waves.push({ x: 0, z: 0, radius: 0.12, age: 0, duration: 2.0, strength: 0.18 });
+
+      if (regime === 'stable') {
+        initFig8Reference();
+        stableBlend = 1.0;
+      } else if (regime === 'chaos') {
+        // Give a crisp 3D slingshot kick when releasing from alignment or figure-8
+        bodies.hub.vel[0] += 0.34;
+        bodies.hub.vel[2] -= 0.44;
+        bodies.executor.vel[0] -= 0.24;
         bodies.executor.vel[1] += 0.26;
-        bodies.executor.vel[2] += 0.45;
-        bodies.advisor.vel[0] -= 0.14;
-        bodies.advisor.vel[1] -= 0.28;
+        bodies.executor.vel[2] += 0.44;
+        bodies.advisor.vel[0] -= 0.12;
+        bodies.advisor.vel[1] -= 0.26;
         normalizeMomentumAndCOM();
       }
     }
 
     function perturb(originX = 0, originZ = 0, strength = 1.0) {
-      waves.push({ x: originX, z: originZ, radius: 0.1, age: 0, duration: 2.6, strength: 0.34 * strength });
+      waves.push({ x: originX, z: originZ, radius: 0.08, age: 0, duration: 2.4, strength: 0.28 * strength });
       if (regime !== 'chaos') {
         regime = 'chaos';
       }
@@ -452,9 +539,9 @@
         const dx = b.pos[0] - originX;
         const dz = b.pos[2] - originZ;
         const dist = Math.hypot(dx, dz) + 0.45;
-        const swirl = (idx % 2 === 0 ? 1 : -1) * 0.46 * strength;
-        b.vel[0] += (-dz / dist) * swirl + (dx / dist) * 0.18 * strength;
-        b.vel[2] += (dx / dist) * swirl + (dz / dist) * 0.18 * strength;
+        const swirl = (idx % 2 === 0 ? 1 : -1) * 0.48 * strength;
+        b.vel[0] += (-dz / dist) * swirl + (dx / dist) * 0.16 * strength;
+        b.vel[2] += (dx / dist) * swirl + (dz / dist) * 0.16 * strength;
         b.vel[1] += ((idx - 1) * 0.22) * strength;
       });
       normalizeMomentumAndCOM();
@@ -466,26 +553,57 @@
         const b = bodies[id];
         const dx = x - b.pos[0];
         const dz = z - b.pos[2];
-        const d2 = dx * dx + dz * dz + 0.32;
-        u -= (b.mass * 0.34) / Math.sqrt(d2);
+        const d2 = dx * dx + dz * dz + 0.18;
+        u -= (b.mass * 0.42) / Math.sqrt(d2);
       }
       for (let i = 0; i < waves.length; i++) {
         const w = waves[i];
         const r = Math.hypot(x - w.x, z - w.z);
-        const env = Math.exp(-Math.pow((r - w.radius) * 3.1, 2));
+        const env = Math.exp(-Math.pow((r - w.radius) * 3.4, 2));
         const fade = 1 - w.age / w.duration;
-        u += Math.sin((r - w.radius) * 9.0) * env * fade * w.strength;
+        u += Math.sin((r - w.radius) * 9.5) * env * fade * w.strength;
       }
       return u;
+    }
+
+    function getPairTensions() {
+      const pairs = [];
+      for (let i = 0; i < 3; i++) {
+        for (let j = i + 1; j < 3; j++) {
+          const a = bodies[IDS[i]];
+          const b = bodies[IDS[j]];
+          const dx = b.pos[0] - a.pos[0];
+          const dy = b.pos[1] - a.pos[1];
+          const dz = b.pos[2] - a.pos[2];
+          const r2 = dx * dx + dy * dy + dz * dz;
+          const dist = Math.sqrt(r2);
+          // Normalized inverse-square tension (invisible when far, taut hairline on close pass)
+          const raw = (a.mass * b.mass) / (r2 + 0.16);
+          const tension = clamp((raw - 0.18) / 2.2, 0, 1);
+          pairs.push({ a: IDS[i], b: IDS[j], dist, tension });
+        }
+      }
+      return pairs;
+    }
+
+    function getBarycenter() {
+      let totalM = 0, cx = 0, cy = 0, cz = 0;
+      for (const id of IDS) {
+        const b = bodies[id];
+        const m = regime === 'stable' ? 1.0 : b.mass;
+        totalM += m;
+        cx += b.pos[0] * m; cy += b.pos[1] * m; cz += b.pos[2] * m;
+      }
+      return totalM > 0 ? [cx / totalM, cy / totalM, cz / totalM] : [0, 0, 0];
     }
 
     function getEra() {
       if (regime === 'syzygy') return 'syzygy';
       if (regime === 'stable') return 'stable';
-      return chaosIndex > 0.36 ? 'chaotic' : 'stable';
+      return chaosIndex > 0.34 ? 'chaotic' : 'stable';
     }
 
-    // Initialize default orbital state
+    initFig8Reference();
     if (initialRegime === 'stable') seedFigure8();
     else if (initialRegime === 'syzygy') seedSyzygy();
     else seedChaotic();
@@ -493,12 +611,15 @@
     return {
       bodies,
       waves,
+      TRAIL_MAX,
       step,
       setTelemetry,
       setRegime,
       getRegime: () => regime,
       perturb,
       potentialAt,
+      getPairTensions,
+      getBarycenter,
       reset() {
         if (regime === 'stable') seedFigure8();
         else if (regime === 'syzygy') seedSyzygy();
@@ -511,10 +632,11 @@
           chaosIndex,
           minDistance,
           simTime,
+          timeScale,
         };
       },
     };
   }
 
-  window.TriBodyPhysics = { createEngine, IDS };
+  window.TriBodyPhysics = { createEngine, IDS, TRAIL_MAX };
 })();

@@ -1,4 +1,4 @@
-/* TriBody Division Strategy, Mutual Review & Quota Guardrails Studio
+/* TriBody Division Strategy, Mutual Review & Quota Guardrails Studio (v2)
  *
  * Lets users customize how Gemini (Hub), Codex (Executor), and Claude (Advisor)
  * divide tasks, cross-review deliverables, and enforce quota circuit breakers.
@@ -10,12 +10,19 @@
 
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  const ROLE_COLORS = {
+    hub: 'var(--body-hub, #7EA4FF)',
+    executor: 'var(--body-executor, #5ED6B2)',
+    advisor: 'var(--body-advisor, #FFA45E)',
+  };
+
   const PRESETS = {
     balanced_three_body: {
       title_zh: '三体均衡 · 经典三轨',
       title_en: 'Balanced Three-Body',
       desc_zh: 'Gemini 统筹与验收，Codex 主力工程交付，Claude 把关审美与架构分叉。',
       desc_en: 'Gemini coordinates & verifies, Codex executes engineering, Claude guards visual & plan gates.',
+      weights: { hub: 3.6, executor: 3.8, advisor: 3.2 },
       matrix: {
         architecture_planning: { primary: 'hub', reviewer: 'advisor' },
         visual_aesthetic_design: { primary: 'advisor', reviewer: 'hub' },
@@ -30,6 +37,7 @@
       title_en: 'Aesthetic & Creative Lead',
       desc_zh: '高创意密度项目：Claude 深度主导视觉与体验方向，Gemini 联合评审与工程落地。',
       desc_en: 'Design-forward workflow: Claude leads visual & UX direction with Gemini co-review and implementation.',
+      weights: { hub: 3.4, executor: 2.5, advisor: 4.5 },
       matrix: {
         architecture_planning: { primary: 'advisor', reviewer: 'hub' },
         visual_aesthetic_design: { primary: 'advisor', reviewer: 'hub' },
@@ -44,6 +52,7 @@
       title_en: 'Engineering Sprint',
       desc_zh: 'Codex 承担密集多文件重构与测试矩阵，Gemini 自动化复验，仅在返工超限时请示 Claude。',
       desc_en: 'Codex owns heavy multi-file builds & test loops; Gemini verifies receipts; Claude arbitrates rework only.',
+      weights: { hub: 3.2, executor: 4.6, advisor: 2.3 },
       matrix: {
         architecture_planning: { primary: 'hub', reviewer: 'executor' },
         visual_aesthetic_design: { primary: 'hub', reviewer: 'advisor' },
@@ -58,6 +67,7 @@
       title_en: 'Quota Conservation',
       desc_zh: '高额度保护阈值，严格压缩上下文与稀缺顾问调用次数，延长三体连续作战续航。',
       desc_en: 'Strict threshold guardrails and tighter advisor gate cap to maximize multi-day runway.',
+      weights: { hub: 4.2, executor: 3.4, advisor: 2.0 },
       matrix: {
         architecture_planning: { primary: 'hub', reviewer: 'hub' },
         visual_aesthetic_design: { primary: 'hub', reviewer: 'advisor' },
@@ -76,6 +86,21 @@
     { key: 'test_and_verification', zh: '测试矩阵与回执核验', en: 'Verification & Test Matrix' },
     { key: 'rework_arbitration', zh: '分歧仲裁与返工熔断', en: 'Rework & Conflict Arbitration' },
   ];
+
+  function presetGlyphSvg(weights) {
+    return `
+      <svg class="preset-glyph" viewBox="0 0 46 18" width="46" height="18" aria-hidden="true">
+        <path d="M9 11 Q23 3 37 11" fill="none" stroke="currentColor" stroke-opacity="0.18" stroke-width="0.9"/>
+        <circle cx="9" cy="11" r="${weights.hub}" fill="var(--body-hub, #7EA4FF)"/>
+        <circle cx="23" cy="6.5" r="${weights.executor}" fill="var(--body-executor, #5ED6B2)"/>
+        <circle cx="37" cy="11" r="${weights.advisor}" fill="var(--body-advisor, #FFA45E)"/>
+      </svg>
+    `;
+  }
+
+  function sliderPct(val, min, max) {
+    return `${(((Number(val) - min) / (max - min)) * 100).toFixed(1)}%`;
+  }
 
   window.TriBodyStrategy = {
     mount(container, { onSaved, onToast }) {
@@ -101,13 +126,13 @@
           .join('');
 
         container.innerHTML = `
-          <div class="panel">
+          <section class="strategy-section">
             <div class="panel-head">
               <div>
                 <h2>${t('strategyPresetsTitle')}</h2>
-                <p class="empty-note" style="margin-top:3px">${t('strategyLead')}</p>
+                <p class="empty-note">${t('strategyLead')}</p>
               </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <div class="strategy-actions">
                 <button type="button" id="copyStrategyJsonBtn">${t('strategyCopyJson')}</button>
                 <button type="button" id="saveStrategyBtn" class="primary" ${ro ? 'disabled' : ''}>${t('strategySave')}</button>
               </div>
@@ -115,18 +140,20 @@
             <div class="preset-grid">
               ${Object.entries(PRESETS).map(([id, p]) => `
                 <button type="button" class="preset-card" data-preset="${id}" aria-pressed="${policy.preset === id}">
+                  <div class="preset-head">
+                    ${presetGlyphSvg(p.weights)}
+                  </div>
                   <strong>${esc(isZh ? p.title_zh : p.title_en)}</strong>
                   <span>${esc(isZh ? p.desc_zh : p.desc_en)}</span>
                 </button>
               `).join('')}
             </div>
-          </div>
+          </section>
 
           <div class="strategy-grid">
-            <section class="panel">
+            <section class="strategy-section">
               <div class="panel-head">
                 <h2>${t('strategyMatrixTitle')}</h2>
-                <span class="routing-badge">DIVISION MATRIX</span>
               </div>
               <table class="matrix-table">
                 <thead>
@@ -143,12 +170,12 @@
                       <tr>
                         <td>${esc(isZh ? d.zh : d.en)}</td>
                         <td>
-                          <select data-matrix-primary="${d.key}" ${ro ? 'disabled' : ''}>
+                          <select data-matrix-primary="${d.key}" data-role="${esc(row.primary)}" ${ro ? 'disabled' : ''}>
                             ${roleOptions.replace(`value="${row.primary}"`, `value="${row.primary}" selected`)}
                           </select>
                         </td>
                         <td>
-                          <select data-matrix-reviewer="${d.key}" ${ro ? 'disabled' : ''}>
+                          <select data-matrix-reviewer="${d.key}" data-role="${esc(row.reviewer)}" ${ro ? 'disabled' : ''}>
                             ${roleOptions.replace(`value="${row.reviewer}"`, `value="${row.reviewer}" selected`)}
                           </select>
                         </td>
@@ -159,10 +186,9 @@
               </table>
             </section>
 
-            <section class="panel">
+            <section class="strategy-section">
               <div class="panel-head">
                 <h2>${t('strategyReviewTitle')}</h2>
-                <span class="routing-badge">MUTUAL AUDIT</span>
               </div>
               <div class="review-flow-list">
                 <div class="review-rule-row">
@@ -188,8 +214,8 @@
                 </div>
               </div>
 
-              <div class="threshold-list" style="margin-top:16px">
-                <div class="threshold-item">
+              <div class="threshold-list">
+                <div class="threshold-item" data-role="advisor" style="--slider-accent:${ROLE_COLORS.advisor};--pct:${sliderPct(policy.mutual_review.rework_stop_limit, 1, 5)}">
                   <label>
                     <span>${t('threshReworkLimit')}</span>
                     <output id="outRework">${policy.mutual_review.rework_stop_limit}</output>
@@ -199,34 +225,33 @@
               </div>
             </section>
 
-            <section class="panel">
+            <section class="strategy-section strategy-thresholds">
               <div class="panel-head">
                 <h2>${t('strategyThresholdsTitle')}</h2>
-                <span class="routing-badge">QUOTA GUARDRAILS</span>
               </div>
               <div class="threshold-list">
-                <div class="threshold-item">
+                <div class="threshold-item" data-role="hub" style="--slider-accent:${ROLE_COLORS.hub};--pct:${sliderPct(policy.thresholds.hub_thin_threshold_pct, 10, 60)}">
                   <label>
                     <span>${t('threshHubThin')}</span>
                     <output>${policy.thresholds.hub_thin_threshold_pct}%</output>
                   </label>
                   <input type="range" min="10" max="60" step="5" value="${policy.thresholds.hub_thin_threshold_pct}" data-thresh-key="hub_thin_threshold_pct" ${ro ? 'disabled' : ''}>
                 </div>
-                <div class="threshold-item">
+                <div class="threshold-item" data-role="executor" style="--slider-accent:${ROLE_COLORS.executor};--pct:${sliderPct(policy.thresholds.executor_recovery_threshold_pct, 5, 50)}">
                   <label>
                     <span>${t('threshExecRec')}</span>
                     <output>${policy.thresholds.executor_recovery_threshold_pct}%</output>
                   </label>
                   <input type="range" min="5" max="50" step="5" value="${policy.thresholds.executor_recovery_threshold_pct}" data-thresh-key="executor_recovery_threshold_pct" ${ro ? 'disabled' : ''}>
                 </div>
-                <div class="threshold-item">
+                <div class="threshold-item" data-role="advisor" style="--slider-accent:${ROLE_COLORS.advisor};--pct:${sliderPct(policy.thresholds.advisor_breaker_threshold_pct, 10, 60)}">
                   <label>
                     <span>${t('threshAdvBreaker')}</span>
                     <output>${policy.thresholds.advisor_breaker_threshold_pct}%</output>
                   </label>
                   <input type="range" min="10" max="60" step="5" value="${policy.thresholds.advisor_breaker_threshold_pct}" data-thresh-key="advisor_breaker_threshold_pct" ${ro ? 'disabled' : ''}>
                 </div>
-                <div class="threshold-item">
+                <div class="threshold-item" data-role="advisor" style="--slider-accent:${ROLE_COLORS.advisor};--pct:${sliderPct(policy.thresholds.advisor_5h_gate_limit, 0, 8)}">
                   <label>
                     <span>${t('threshAdvGateCap')}</span>
                     <output>${policy.thresholds.advisor_5h_gate_limit} / 5h</output>
@@ -235,16 +260,16 @@
                 </div>
               </div>
             </section>
-
-            <section class="panel">
-              <div class="panel-head">
-                <h2>${t('strategyContractTitle')}</h2>
-                <span class="routing-badge">POST /api/strategy</span>
-              </div>
-              <p class="empty-note" style="margin-bottom:10px">${t('strategyContractDesc')}</p>
-              <textarea class="contract-preview" id="strategyContractPreview" readonly>${esc(JSON.stringify(policy, null, 2))}</textarea>
-            </section>
           </div>
+
+          <details class="contract-disclosure">
+            <summary>
+              <span>${t('strategyContractTitle')}</span>
+              <small>POST /api/strategy</small>
+            </summary>
+            <p class="empty-note">${t('strategyContractDesc')}</p>
+            <textarea class="contract-preview" id="strategyContractPreview" readonly>${esc(JSON.stringify(policy, null, 2))}</textarea>
+          </details>
         `;
 
         bind();
@@ -270,6 +295,7 @@
         container.querySelectorAll('[data-matrix-primary]').forEach(sel => {
           sel.onchange = () => {
             policy.division_matrix[sel.dataset.matrixPrimary].primary = sel.value;
+            sel.dataset.role = sel.value;
             policy.preset = 'custom';
             updatePreview();
           };
@@ -278,6 +304,7 @@
         container.querySelectorAll('[data-matrix-reviewer]').forEach(sel => {
           sel.onchange = () => {
             policy.division_matrix[sel.dataset.matrixReviewer].reviewer = sel.value;
+            sel.dataset.role = sel.value;
             policy.preset = 'custom';
             updatePreview();
           };
@@ -287,8 +314,12 @@
           inp.oninput = () => {
             const key = inp.dataset.threshKey;
             policy.thresholds[key] = Number(inp.value);
-            const out = inp.closest('.threshold-item').querySelector('output');
-            if (out) out.textContent = key === 'advisor_5h_gate_limit' ? `${inp.value} / 5h` : `${inp.value}%`;
+            const item = inp.closest('.threshold-item');
+            if (item) {
+              item.style.setProperty('--pct', sliderPct(inp.value, Number(inp.min), Number(inp.max)));
+              const out = item.querySelector('output');
+              if (out) out.textContent = key === 'advisor_5h_gate_limit' ? `${inp.value} / 5h` : `${inp.value}%`;
+            }
             updatePreview();
           };
         });
@@ -296,6 +327,8 @@
         container.querySelectorAll('[data-review-key]').forEach(inp => {
           inp.oninput = () => {
             policy.mutual_review[inp.dataset.reviewKey] = Number(inp.value);
+            const item = inp.closest('.threshold-item');
+            if (item) item.style.setProperty('--pct', sliderPct(inp.value, Number(inp.min), Number(inp.max)));
             const out = container.querySelector('#outRework');
             if (out) out.textContent = inp.value;
             updatePreview();

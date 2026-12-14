@@ -1,16 +1,18 @@
-/* TriBody Celestial Observatory — 3D Three-Body Gravitational Visualizer
+/* TriBody Night Observatory — 3D Three-Body Gravitational Visualizer (v2)
  *
- * Renders an authentic cosmic three-body gravitational system on HTML5 Canvas 2D:
- * - Real-time 3D RK4 N-body dynamics (TriBodyPhysics) with Chaotic Era,
- *   Figure-8 Stable Resonance, and Syzygy Mutual-Review Alignment regimes
- * - Real-time 3D curved spacetime gravitational well with dynamic ripples
- * - Multi-layer parallax starfield & painterly deep-space nebula backdrop
- * - Procedural luminous stellar photospheres, volumetric coronas, optical flares,
- *   and close-approach gravitational lensing shimmer
- * - Kinetic perspective-scaled 3D orbital ribbon trails
- * - Keplerian session satellite moons with luminous tails
- * - Dynamic Roche-lobe tidal plasma bridges between moving stars
- * - Full interactive 3D orbit camera, scroll zoom, star inspection & gravity perturbation
+ * "夜观 · Night Observatory" — Color is mass; emptiness is tension.
+ * Renders an authentic three-body gravitational system on HTML5 Canvas 2D:
+ * - Always-night deep observatory aperture (#04060A zenith → #0A0F1A horizon)
+ * - 3-layer low-contrast parallax starfield & faint offscreen galactic dust band
+ * - Incandescent 4–9px stellar cores with hue living solely in volumetric halos & trails
+ * - 720-pt adaptive ring-buffer calligraphic trails (batched polyline bands, zero beads)
+ *   with clamped speed-modulated slingshot flare
+ * - Quiet 7px barycenter ⊕ and neutral 1/r² pairwise gravitational tension filaments
+ * - Optional dotted Roche equipotential contours (OFF by default)
+ * - Single-photon agent handoffs with target arrival ripples (zero canvas text chips)
+ * - Invisible-orbit tiny session moons with silk wakes
+ * - Canvas-drawn 45° hairline leader lines paired with transparent `.orbit-nodes` labels
+ * - Full 3D orbit camera with gentle 6-min auto-drift (8s idle resume) & smooth zoom
  */
 (() => {
   'use strict';
@@ -22,8 +24,9 @@
       provider: 'Gemini',
       role_en: 'Coordinate & Verify',
       role_zh: '中枢调度与验收',
-      color: '#68A8FF',
-      accent: '#B8DCFF',
+      core: '#EEF3FF',
+      color: '#7EA4FF',
+      accent: '#B9D1FF',
       radius: 0.34,
     },
     executor: {
@@ -32,8 +35,9 @@
       provider: 'Codex',
       role_en: 'Execute & Deliver',
       role_zh: '主力执行与交付',
-      color: '#3AD6B4',
-      accent: '#A5F7E3',
+      core: '#ECFFF8',
+      color: '#5ED6B2',
+      accent: '#A9F0DA',
       radius: 0.28,
     },
     advisor: {
@@ -42,28 +46,41 @@
       provider: 'Claude',
       role_en: 'Consult on Gates',
       role_zh: '关键关口顾问',
-      color: '#E89558',
-      accent: '#FAD4A6',
+      core: '#FFF4E8',
+      color: '#FFA45E',
+      accent: '#FFD3AC',
       radius: 0.30,
     },
   };
 
-  // Normalize older default flat colors to richer celestial stellar spectra while respecting custom user colors
+  // Map legacy default palette colors to v2 Night Observatory spectra while preserving custom user colors
   const STELLAR_COLOR_UPGRADE = {
-    '#3B82F6': { color: '#68A8FF', accent: '#B8DCFF' },
-    '#10A37F': { color: '#3AD6B4', accent: '#A5F7E3' },
-    '#D97757': { color: '#E89558', accent: '#FAD4A6' },
+    '#3B82F6': { core: '#EEF3FF', color: '#7EA4FF', accent: '#B9D1FF' },
+    '#68A8FF': { core: '#EEF3FF', color: '#7EA4FF', accent: '#B9D1FF' },
+    '#10A37F': { core: '#ECFFF8', color: '#5ED6B2', accent: '#A9F0DA' },
+    '#3AD6B4': { core: '#ECFFF8', color: '#5ED6B2', accent: '#A9F0DA' },
+    '#D97757': { core: '#FFF4E8', color: '#FFA45E', accent: '#FFD3AC' },
+    '#E89558': { core: '#FFF4E8', color: '#FFA45E', accent: '#FFD3AC' },
   };
 
+  const BODY_IDS = ['hub', 'executor', 'advisor'];
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function parseHex(hex) {
-    const clean = String(hex || '#68A8FF').replace('#', '');
+    const clean = String(hex || '#7EA4FF').replace('#', '');
     const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean.padEnd(6, '8');
     return [
-      parseInt(full.slice(0, 2), 16) || 104,
-      parseInt(full.slice(2, 4), 16) || 168,
+      parseInt(full.slice(0, 2), 16) || 126,
+      parseInt(full.slice(2, 4), 16) || 164,
       parseInt(full.slice(4, 6), 16) || 255,
+    ];
+  }
+
+  function mixRgb(a, b, t) {
+    return [
+      Math.round(a[0] + (b[0] - a[0]) * t),
+      Math.round(a[1] + (b[1] - a[1]) * t),
+      Math.round(a[2] + (b[2] - a[2]) * t),
     ];
   }
 
@@ -71,7 +88,6 @@
     return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
   }
 
-  // Deterministic PRNG for starfield and photosphere granulation
   function mulberry32(seed) {
     let a = seed >>> 0;
     return () => {
@@ -84,33 +100,41 @@
   }
 
   function createStarfield() {
-    const rand = mulberry32(421987);
-    const spectral = [
-      [196, 222, 255], // O/B blue-white
-      [234, 240, 252], // A white
-      [252, 246, 232], // F/G warm white
-      [255, 226, 184], // K pale amber
-      [246, 198, 152], // M soft copper
+    const rand = mulberry32(918273);
+    const tints = [
+      [218, 228, 246], // cool white
+      [234, 236, 240], // neutral starlight
+      [242, 236, 226], // warm white
+      [238, 222, 202], // faint K-amber
+      [204, 220, 245], // faint B-blue
     ];
     const stars = [];
-    for (let i = 0; i < 240; i++) {
-      // Distribute across a celestial sphere
-      const u = rand() * 2 - 1;
-      const theta = rand() * Math.PI * 2;
-      const r = 11 + rand() * 14;
-      const s = Math.sqrt(Math.max(0, 1 - u * u));
-      const col = spectral[Math.floor(rand() * spectral.length)];
-      const mag = rand();
-      stars.push({
-        x: r * s * Math.cos(theta),
-        y: r * u,
-        z: r * s * Math.sin(theta),
-        size: mag > 0.94 ? 1.85 : mag > 0.72 ? 1.15 : 0.72,
-        alpha: 0.22 + mag * 0.65,
-        twinkleSpeed: 0.6 + rand() * 2.2,
-        twinklePhase: rand() * Math.PI * 2,
-        color: col,
-      });
+    // 3 parallax shells (near, mid, deep)
+    const layers = [
+      { count: 120, rMin: 22, rMax: 32, sizeMax: 0.72, alphaMax: 0.24 },
+      { count: 95, rMin: 15, rMax: 22, sizeMax: 0.92, alphaMax: 0.36 },
+      { count: 45, rMin: 10.5, rMax: 15, sizeMax: 1.15, alphaMax: 0.48 },
+    ];
+    for (let l = 0; l < layers.length; l++) {
+      const cfg = layers[l];
+      for (let i = 0; i < cfg.count; i++) {
+        const u = rand() * 2 - 1;
+        const theta = rand() * Math.PI * 2;
+        const r = cfg.rMin + rand() * (cfg.rMax - cfg.rMin);
+        const s = Math.sqrt(Math.max(0, 1 - u * u));
+        const mag = rand();
+        const col = tints[Math.floor(rand() * tints.length)];
+        stars.push({
+          x: r * s * Math.cos(theta),
+          y: r * u,
+          z: r * s * Math.sin(theta),
+          size: 0.45 + Math.pow(mag, 2.2) * (cfg.sizeMax - 0.45),
+          alpha: 0.08 + Math.pow(mag, 1.5) * (cfg.alphaMax - 0.08),
+          twinkleSpeed: 0.4 + rand() * 1.4,
+          twinklePhase: rand() * Math.PI * 2,
+          color: col,
+        });
+      }
     }
     return stars;
   }
@@ -133,29 +157,35 @@
         ? window.TriBodyPhysics.createEngine(options.regime || 'chaos')
         : null;
       const stars = createStarfield();
+      const TRAIL_CAP = physics?.TRAIL_MAX || 720;
+
+      // Preallocated projection scratch buffers for zero-GC trail drawing
+      const projX = new Float32Array(TRAIL_CAP);
+      const projY = new Float32Array(TRAIL_CAP);
+      const projZ = new Float32Array(TRAIL_CAP);
+      const projSpd = new Float32Array(TRAIL_CAP);
+
+      const expandMarkup = options.standalone
+        ? ''
+        : `<a class="orbit-expand" href="/orbit" target="_blank" rel="noopener" aria-label="Fullscreen" title="Fullscreen">⤢</a>`;
 
       root.classList.add('orbit-view');
       root.innerHTML = `
         <header class="orbit-header">
           <div class="orbit-header-left">
-            <span class="orbit-wordmark" data-i18n="orbitTitle"></span>
             <span class="orbit-era-pill" data-era="chaotic">
-              <i class="era-dot"></i>
+              <i class="era-dot" aria-hidden="true"></i>
               <span class="orbit-era-text"></span>
               <span class="orbit-era-metric"></span>
             </span>
+            <span class="orbit-sync" role="status"></span>
           </div>
-          <span class="orbit-sync" role="status"></span>
         </header>
         <div class="orbit-stage">
-          <span class="orbit-demo-badge" hidden>DEMO</span>
+          <span class="orbit-demo-badge" hidden>DEMO · synthetic</span>
+          ${expandMarkup}
           <canvas tabindex="0" aria-label="Three-Body Gravitational Observatory"></canvas>
           <div class="orbit-nodes"></div>
-          <div class="orbit-route-labels" aria-hidden="true">
-            <span data-route="dispatch" data-i18n="routeDispatch"></span>
-            <span data-route="receipt" data-i18n="routeReceipt"></span>
-            <span data-route="consult" data-i18n="routeConsult"></span>
-          </div>
           <div class="orbit-toolbar">
             <div class="orbit-regime-group" role="group" aria-label="Orbital Regime">
               <button type="button" data-regime="chaos" aria-pressed="true" data-i18n="regimeChaos"></button>
@@ -164,12 +194,12 @@
             </div>
             <p class="orbit-hint" data-i18n="orbitHint"></p>
             <div class="orbit-tools">
-              <button type="button" data-action="well" aria-pressed="true" data-i18n="orbitWell"></button>
-              <button type="button" data-action="perturb" data-i18n="orbitPerturb"></button>
-              <button type="button" data-action="reset" data-i18n="orbitReset"></button>
-              <button type="button" data-action="in" aria-label="Zoom in">+</button>
-              <button type="button" data-action="out" aria-label="Zoom out">−</button>
-              <button type="button" data-action="pause"></button>
+              <button type="button" data-action="well" data-icon="contours" aria-pressed="false" aria-label="Contours" title="Contours"><span data-i18n="orbitWell"></span></button>
+              <button type="button" data-action="perturb" data-icon="perturb" aria-label="Perturb" title="Perturb"><span data-i18n="orbitPerturb"></span></button>
+              <button type="button" data-action="reset" data-icon="reset" aria-label="Reset" title="Reset"><span data-i18n="orbitReset"></span></button>
+              <button type="button" data-action="in" data-icon="in" aria-label="Zoom in" title="Zoom in"><span>+</span></button>
+              <button type="button" data-action="out" data-icon="out" aria-label="Zoom out" title="Zoom out"><span>−</span></button>
+              <button type="button" data-action="pause" data-icon="pause" aria-pressed="false" aria-label="Pause" title="Pause"><span></span></button>
             </div>
           </div>
         </div>
@@ -177,13 +207,6 @@
           <button type="button" class="orbit-close" aria-label="Close">×</button>
           <div class="orbit-card-content" aria-live="polite"></div>
         </aside>
-        <details class="orbit-events">
-          <summary>
-            <strong data-i18n="orbitActiveLog"></strong>
-            <span data-i18n="orbitActiveNote"></span>
-          </summary>
-          <ol></ol>
-        </details>
       `;
 
       const $ = s => root.querySelector(s);
@@ -196,29 +219,31 @@
       const eraText = $('.orbit-era-text');
       const eraMetric = $('.orbit-era-metric');
       const demoBadge = $('.orbit-demo-badge');
+      const expandEl = $('.orbit-expand');
+      const hintEl = $('.orbit-hint');
       const stage = $('.orbit-stage');
-      const routeEls = {
-        dispatch: $('[data-route="dispatch"]'),
-        receipt: $('[data-route="receipt"]'),
-        consult: $('[data-route="consult"]'),
-      };
 
+      const reducedMotionQuery = matchMedia('(prefers-reduced-motion: reduce)');
+      let reducedMotion = reducedMotionQuery.matches;
       let state = null;
       let selected = null;
       let hoveredId = null;
+      let externalHighlightId = null;
       let offline = false;
       let dirty = true;
-      let showWell = true;
-      let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let showWell = false; // Dotted equipotentials OFF by default
+      let paused = false;
 
       // 3D Observatory camera state
-      let yaw = -0.32;
-      let pitch = 0.36;
-      let zoom = 1.04;
+      let yaw = -0.34;
+      let pitch = 0.34;
+      let zoom = 1.0;
+      let targetZoom = 1.0;
       let panX = 0;
       let panY = 0;
       let velocity = 0;
       let tiltVelocity = 0;
+      let lastUserInteract = -1e9;
       let clock = 0;
       let previous = 0;
       let frameId = 0;
@@ -231,32 +256,47 @@
       let sinYaw = 0, cosYaw = 1, sinPitch = 0, cosPitch = 1, baseScale = 1;
       let projectedStars = [];
 
+      // Single-photon handoff & arrival ripple state
+      const LINK_DEFS = [
+        { key: 'hub->executor', src: 'hub', tgt: 'executor', lift: 0.32, offset: 0.00 },
+        { key: 'executor->hub', src: 'executor', tgt: 'hub', lift: -0.28, offset: 0.34 },
+        { key: 'hub->advisor', src: 'hub', tgt: 'advisor', lift: 0.36, offset: 0.58 },
+        { key: 'advisor->hub', src: 'advisor', tgt: 'hub', lift: -0.24, offset: 0.16 },
+        { key: 'executor->advisor', src: 'executor', tgt: 'advisor', lift: 0.28, offset: 0.74 },
+      ];
+      const photonCycleLast = {};
+      const arrivalRipples = [];
+
       // Caches
-      const photosphereCache = new Map();
-      const coronaCache = new Map();
-      const backdropCache = { canvas: null, w: 0, h: 0, theme: '' };
+      const haloCache = new Map();
+      const backdropCache = { canvas: null, w: 0, h: 0 };
       const nodeButtons = {};
       const nodeSizes = {};
       const lastNodePos = {};
       const lastButtonHtml = {};
-      const lastRouteState = {};
       let lastActivePulses = null;
       let lastEraStamp = 0;
 
-      for (const [id, m] of Object.entries(models)) {
+      for (const id of BODY_IDS) {
+        const m = models[id];
         const b = document.createElement('button');
         b.type = 'button';
         b.dataset.node = id;
+        b.dataset.side = 'right';
         b.style.transition = 'none';
         b.style.setProperty('--node-color', m.color);
-        b.innerHTML = `<strong>${esc(m.name)}</strong><small>${esc(m.provider)}</small>`;
+        b.innerHTML = `<strong><i class="star-dot"></i>${esc(m.name)}</strong><small>${esc(m.provider)}</small>`;
         b.onclick = () => choose(id);
         b.onmouseenter = () => { hoveredId = id; invalidate(); };
         b.onmouseleave = () => { if (hoveredId === id) hoveredId = null; invalidate(); };
         nodesLayer.append(b);
         nodeButtons[id] = b;
-        nodeSizes[id] = { w: 112, h: 42 };
-        lastNodePos[id] = { tx: NaN, ty: NaN, zi: '' };
+        nodeSizes[id] = { w: 120, h: 32 };
+        lastNodePos[id] = { tx: NaN, ty: NaN, zi: '', side: '' };
+      }
+
+      function activeFocusId() {
+        return externalHighlightId || hoveredId || selected || null;
       }
 
       function updateCamera(w, h) {
@@ -264,18 +304,17 @@
         cosYaw = Math.cos(yaw);
         sinPitch = Math.sin(pitch);
         cosPitch = Math.cos(pitch);
-        baseScale = Math.min(w / 4.9, h / 3.45) * zoom * 8.6;
+        // Scale orbits to fill ~65% of sky height, leaving vast breathing room around the edges
+        baseScale = Math.min(w / 5.4, h / 3.9) * zoom * 9.0;
       }
 
       function project(v, w, h) {
-        const vx = v[0];
-        const vy = v[1];
-        const vz = v[2];
+        const vx = v[0], vy = v[1], vz = v[2];
         const cx = vx * cosYaw + vz * sinYaw;
         const z1 = -vx * sinYaw + vz * cosYaw;
         const cy = vy * cosPitch - z1 * sinPitch;
         const cz = vy * sinPitch + z1 * cosPitch;
-        const persp = 8.6 + cz;
+        const persp = 9.0 + cz;
         const scale = persp > 0.8 ? baseScale / persp : baseScale / 0.8;
         return {
           x: w * 0.5 + panX + cx * scale,
@@ -285,15 +324,27 @@
         };
       }
 
+      function projectInto(vx, vy, vz, w, h, idx) {
+        const cx = vx * cosYaw + vz * sinYaw;
+        const z1 = -vx * sinYaw + vz * cosYaw;
+        const cy = vy * cosPitch - z1 * sinPitch;
+        const cz = vy * sinPitch + z1 * cosPitch;
+        const persp = 9.0 + cz;
+        const scale = persp > 0.8 ? baseScale / persp : baseScale / 0.8;
+        projX[idx] = w * 0.5 + panX + cx * scale;
+        projY[idx] = h * 0.49 + panY - cy * scale;
+        projZ[idx] = cz;
+      }
+
       function getBodyPos(id) {
         if (physics && physics.bodies[id]) return physics.bodies[id].pos;
         const fallback = { hub: [-0.9, 0.1, 0.3], executor: [1.0, -0.1, 0.2], advisor: [0.0, 0.4, -0.95] };
         return fallback[id] || [0, 0, 0];
       }
 
-      function getBackdrop(w, h, isDark) {
-        const theme = isDark ? 'dark' : 'light';
-        if (backdropCache.canvas && backdropCache.w === w && backdropCache.h === h && backdropCache.theme === theme) {
+      // Always-night deep observatory aperture (ignores light theme; CSS frames aperture in light mode)
+      function getBackdrop(w, h) {
+        if (backdropCache.canvas && backdropCache.w === w && backdropCache.h === h) {
           return backdropCache.canvas;
         }
         const off = document.createElement('canvas');
@@ -301,158 +352,67 @@
         off.height = Math.max(1, Math.round(h));
         const c = off.getContext('2d');
 
-        if (isDark) {
-          // Deep obsidian observatory void
-          const bg = c.createRadialGradient(w * 0.5, h * 0.46, 0, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
-          bg.addColorStop(0, '#0b101c');
-          bg.addColorStop(0.45, '#070a12');
-          bg.addColorStop(1, '#040509');
-          c.fillStyle = bg;
-          c.fillRect(0, 0, w, h);
+        // Vertical zenith (#04060A) to horizon lift (#0A0F1A)
+        const sky = c.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, '#04060A');
+        sky.addColorStop(0.62, '#060911');
+        sky.addColorStop(1, '#0A0F1A');
+        c.fillStyle = sky;
+        c.fillRect(0, 0, w, h);
 
-          // Painterly ultra-subtle cosmic dust bands (warm bronze & cool deep-sky sapphire, never garish purple)
-          const neb1 = c.createRadialGradient(w * 0.26, h * 0.34, 0, w * 0.26, h * 0.34, Math.max(w, h) * 0.48);
-          neb1.addColorStop(0, 'rgba(52, 92, 148, 0.11)');
-          neb1.addColorStop(0.55, 'rgba(30, 56, 94, 0.04)');
-          neb1.addColorStop(1, 'rgba(0, 0, 0, 0)');
-          c.fillStyle = neb1;
-          c.fillRect(0, 0, w, h);
+        // One whisper-faint diagonal galactic dust band (neutral/cool astronomical mist, zero purple)
+        c.save();
+        c.translate(w * 0.52, h * 0.48);
+        c.rotate(-0.38);
+        const band = c.createLinearGradient(0, -h * 0.38, 0, h * 0.38);
+        band.addColorStop(0, 'rgba(180, 198, 224, 0)');
+        band.addColorStop(0.38, 'rgba(176, 196, 224, 0.014)');
+        band.addColorStop(0.50, 'rgba(196, 208, 226, 0.024)');
+        band.addColorStop(0.64, 'rgba(184, 194, 212, 0.012)');
+        band.addColorStop(1, 'rgba(180, 198, 224, 0)');
+        c.fillStyle = band;
+        c.fillRect(-w, -h * 0.4, w * 2, h * 0.8);
+        c.restore();
 
-          const neb2 = c.createRadialGradient(w * 0.76, h * 0.62, 0, w * 0.76, h * 0.62, Math.max(w, h) * 0.44);
-          neb2.addColorStop(0, 'rgba(176, 108, 62, 0.085)');
-          neb2.addColorStop(0.5, 'rgba(112, 68, 42, 0.03)');
-          neb2.addColorStop(1, 'rgba(0, 0, 0, 0)');
-          c.fillStyle = neb2;
-          c.fillRect(0, 0, w, h);
-
-          const neb3 = c.createRadialGradient(w * 0.56, h * 0.22, 0, w * 0.56, h * 0.22, Math.max(w, h) * 0.36);
-          neb3.addColorStop(0, 'rgba(38, 134, 118, 0.065)');
-          neb3.addColorStop(1, 'rgba(0, 0, 0, 0)');
-          c.fillStyle = neb3;
-          c.fillRect(0, 0, w, h);
-        } else {
-          // Celestial Atlas archival parchment wash
-          const bg = c.createRadialGradient(w * 0.5, h * 0.48, 0, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
-          bg.addColorStop(0, '#f8f5ee');
-          bg.addColorStop(0.6, '#f0ebe0');
-          bg.addColorStop(1, '#e6dfd0');
-          c.fillStyle = bg;
-          c.fillRect(0, 0, w, h);
-
-          // Subtle astrolabe compass circles in faint archival ink
-          c.strokeStyle = 'rgba(30, 42, 60, 0.055)';
-          c.lineWidth = 1;
-          const rBase = Math.min(w, h) * 0.38;
-          for (const mult of [0.55, 0.85, 1.15]) {
-            c.beginPath();
-            c.arc(w * 0.5, h * 0.49, rBase * mult, 0, Math.PI * 2);
-            c.stroke();
-          }
-        }
+        // Subtle optical vignette around the observatory rim
+        const vig = c.createRadialGradient(w * 0.5, h * 0.48, Math.min(w, h) * 0.28, w * 0.5, h * 0.5, Math.max(w, h) * 0.74);
+        vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        vig.addColorStop(0.75, 'rgba(2, 4, 8, 0.14)');
+        vig.addColorStop(1, 'rgba(2, 3, 6, 0.46)');
+        c.fillStyle = vig;
+        c.fillRect(0, 0, w, h);
 
         backdropCache.canvas = off;
         backdropCache.w = w;
         backdropCache.h = h;
-        backdropCache.theme = theme;
         return off;
       }
 
-      // Procedural turbulent stellar photosphere sprite with Eddington limb darkening
-      function getPhotosphereSprite(color, accent, isDark) {
-        const key = `${color}|${accent}|${isDark ? 1 : 0}`;
-        if (photosphereCache.has(key)) return photosphereCache.get(key);
-
-        const size = 192;
-        const half = size / 2;
-        const rad = size * 0.44;
-        const tile = document.createElement('canvas');
-        tile.width = tile.height = size;
-        const c = tile.getContext('2d');
-        const img = c.createImageData(size, size);
-        const base = parseHex(color);
-        const acc = parseHex(accent);
-
-        for (let y = 0; y < size; y++) {
-          for (let x = 0; x < size; x++) {
-            const nx = (x - half) / rad;
-            const ny = (y - half) / rad;
-            const r2 = nx * nx + ny * ny;
-            if (r2 > 1.04) continue;
-
-            const rr = Math.sqrt(r2);
-            const nz = Math.sqrt(Math.max(0, 1 - Math.min(1, r2)));
-
-            // Smooth spherical granulation pattern (3 harmonic octaves)
-            const u = Math.atan2(ny, nx);
-            const v = Math.acos(nz);
-            const g1 = Math.sin(nx * 7.2 + Math.cos(ny * 6.5)) * Math.cos(ny * 8.1 - Math.sin(nx * 5.8));
-            const g2 = Math.sin((nx * 14.5 - ny * 11.2) + g1 * 1.6) * 0.5;
-            const g3 = Math.cos(u * 5 + v * 9.5) * 0.35;
-            const plasma = 0.5 + 0.24 * g1 + 0.16 * g2 + 0.10 * g3;
-
-            // Hot incandescent center + rich chromospheric granulation (never white-washed)
-            const coreHeat = Math.pow(nz, 2.1);
-            const limb = Math.pow(1 - nz, 2.0);
-            const gran = 0.28 + 0.92 * plasma;
-            const idx = (y * size + x) * 4;
-
-            for (let k = 0; k < 3; k++) {
-              let val;
-              if (isDark) {
-                const hotCore = 255 * Math.pow(nz, 6.2) * 0.34;
-                const bodyCol = base[k] * (0.54 + 0.56 * gran) + acc[k] * (0.28 * coreHeat);
-                val = bodyCol * (0.42 + 0.62 * nz) + hotCore + base[k] * limb * 0.55;
-              } else {
-                const bodyCol = base[k] * (0.58 + 0.45 * plasma) + acc[k] * (0.28 * coreHeat);
-                val = bodyCol * (0.45 + 0.58 * nz) + 255 * Math.pow(nz, 4.2) * 0.40;
-              }
-              img.data[idx + k] = Math.max(0, Math.min(255, val));
-            }
-
-            // Soft feathered chromospheric edge
-            const edgeAlpha = rr <= 0.94 ? 1 : Math.max(0, 1 - (rr - 0.94) / 0.1);
-            img.data[idx + 3] = Math.round(edgeAlpha * 255);
-          }
-        }
-        c.putImageData(img, 0, 0);
-        photosphereCache.set(key, tile);
-        return tile;
-      }
-
-      // Volumetric stellar corona halo sprite
-      function getCoronaSprite(color, accent, isDark) {
-        const key = `${color}|${accent}|${isDark ? 1 : 0}`;
-        if (coronaCache.has(key)) return coronaCache.get(key);
-
+      // Cached wide atmospheric halo sprite (~14x core); hue lives here, never in the core
+      function getHaloSprite(color) {
+        if (haloCache.has(color)) return haloCache.get(color);
         const size = 256;
         const half = size / 2;
         const sprite = document.createElement('canvas');
         sprite.width = sprite.height = size;
         const c = sprite.getContext('2d');
-        const base = parseHex(color);
-        const acc = parseHex(accent);
+        const col = parseHex(color);
 
-        const g = c.createRadialGradient(half, half, size * 0.08, half, half, half);
-        if (isDark) {
-          g.addColorStop(0, rgba(acc, 0.54));
-          g.addColorStop(0.24, rgba(base, 0.38));
-          g.addColorStop(0.52, rgba(base, 0.14));
-          g.addColorStop(0.80, rgba(base, 0.035));
-          g.addColorStop(1, rgba(base, 0));
-        } else {
-          g.addColorStop(0, rgba(base, 0.40));
-          g.addColorStop(0.32, rgba(base, 0.16));
-          g.addColorStop(0.68, rgba(base, 0.045));
-          g.addColorStop(1, rgba(base, 0));
-        }
+        const g = c.createRadialGradient(half, half, 0, half, half, half);
+        g.addColorStop(0.00, rgba(col, 0.46));
+        g.addColorStop(0.14, rgba(col, 0.28));
+        g.addColorStop(0.32, rgba(col, 0.12));
+        g.addColorStop(0.58, rgba(col, 0.036));
+        g.addColorStop(0.84, rgba(col, 0.009));
+        g.addColorStop(1.00, rgba(col, 0));
         c.fillStyle = g;
         c.fillRect(0, 0, size, size);
 
-        coronaCache.set(key, sprite);
+        haloCache.set(color, sprite);
         return sprite;
       }
 
-      function drawStarfield(w, h, isDark) {
+      function drawStarfield(w, h) {
         const tSec = clock * 0.001;
         for (let i = 0; i < stars.length; i++) {
           const s = stars[i];
@@ -460,154 +420,248 @@
           const z1 = -s.x * sinYaw + s.z * cosYaw;
           const cy = s.y * cosPitch - z1 * sinPitch;
           const cz = s.y * sinPitch + z1 * cosPitch;
-          if (cz < -7.5) continue;
-          const scale = (Math.min(w, h) * 0.92) / (11.5 + cz);
+          if (cz < -8.5) continue;
+          const scale = (Math.min(w, h) * 0.92) / (12.0 + cz);
           const sx = w * 0.5 + cx * scale;
           const sy = h * 0.49 - cy * scale;
-          if (sx < -4 || sx > w + 4 || sy < -4 || sy > h + 4) continue;
+          if (sx < -3 || sx > w + 3 || sy < -3 || sy > h + 3) continue;
 
-          const twinkle = 0.72 + 0.28 * Math.sin(tSec * s.twinkleSpeed + s.twinklePhase);
-          const alpha = s.alpha * twinkle * (isDark ? 0.9 : 0.26);
-          ctx.fillStyle = isDark ? rgba(s.color, alpha) : `rgba(38,52,74,${alpha.toFixed(3)})`;
+          const twinkle = 0.78 + 0.22 * Math.sin(tSec * s.twinkleSpeed + s.twinklePhase);
+          ctx.fillStyle = rgba(s.color, s.alpha * twinkle);
           ctx.beginPath();
           ctx.arc(sx, sy, s.size, 0, Math.PI * 2);
           ctx.fill();
         }
       }
 
-      // Real-time 3D curved spacetime gravitational well mesh beneath the three stars
-      function drawSpacetimeWell(w, h, isDark) {
-        if (!showWell || !physics) return;
-        const gridN = 19;
-        const extent = 2.75;
-        const baseY = -0.88;
-        const pts = new Array(gridN);
+      // Optional dotted Roche equipotential contours (OFF by default) + transient perturbation ripple
+      function drawEquipotentialsAndWaves(w, h) {
+        if (!physics) return;
 
-        for (let i = 0; i < gridN; i++) {
-          pts[i] = new Array(gridN);
-          const gx = -extent + (i / (gridN - 1)) * extent * 2;
-          for (let j = 0; j < gridN; j++) {
-            const gz = -extent + (j / (gridN - 1)) * extent * 2;
-            const rNorm = Math.hypot(gx, gz) / (extent * 1.06);
-            const pot = physics.potentialAt(gx, gz);
-            const wy = baseY + pot * 0.86;
-            const p = project([gx, wy, gz], w, h);
-            pts[i][j] = { x: p.x, y: p.y, rNorm, pot };
+        // Subtle expanding silver gravitational wave on perturbation (even when contours are OFF)
+        if (physics.waves.length) {
+          ctx.save();
+          ctx.lineWidth = 0.9;
+          for (let k = 0; k < physics.waves.length; k++) {
+            const wv = physics.waves[k];
+            const fade = Math.max(0, 1 - wv.age / wv.duration);
+            ctx.strokeStyle = `rgba(226, 232, 242, ${(fade * fade * 0.26).toFixed(3)})`;
+            ctx.beginPath();
+            const steps = 44;
+            for (let s = 0; s <= steps; s++) {
+              const ang = (s / steps) * Math.PI * 2;
+              const wx = wv.x + Math.cos(ang) * wv.radius;
+              const wz = wv.z + Math.sin(ang) * wv.radius;
+              const p = project([wx, 0, wz], w, h);
+              if (s === 0) ctx.moveTo(p.x, p.y);
+              else ctx.lineTo(p.x, p.y);
+            }
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        if (!showWell) return;
+
+        // Dotted marching-squares equipotential contour lines on the orbital plane (y = 0)
+        const N = 26;
+        const extent = 2.55;
+        const step = (extent * 2) / (N - 1);
+        const pot = new Float32Array(N * N);
+
+        for (let i = 0; i < N; i++) {
+          const gx = -extent + i * step;
+          for (let j = 0; j < N; j++) {
+            const gz = -extent + j * step;
+            pot[i * N + j] = physics.potentialAt(gx, gz);
           }
         }
 
+        const levels = [-1.05, -1.45, -2.05, -2.95];
         ctx.save();
-        ctx.lineWidth = 0.82;
-        const baseInk = isDark ? [154, 186, 228] : [56, 70, 92];
+        ctx.setLineDash([1.5, 4.5]);
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 0.85;
 
-        // Draw curved geodesic lines in both X and Z directions, fading smoothly into circular horizon
-        for (let pass = 0; pass < 2; pass++) {
-          for (let i = 0; i < gridN; i++) {
-            for (let j = 0; j < gridN - 1; j++) {
-              const a = pass === 0 ? pts[i][j] : pts[j][i];
-              const b = pass === 0 ? pts[i][j + 1] : pts[j + 1][i];
-              const edgeFade = Math.max(0, 1 - Math.max(a.rNorm, b.rNorm));
-              if (edgeFade <= 0.02) continue;
-              const stress = Math.min(1, Math.abs(a.pot + b.pot) * 0.72);
-              const alpha = edgeFade * ((isDark ? 0.14 : 0.13) + stress * (isDark ? 0.34 : 0.22));
-              ctx.strokeStyle = rgba(baseInk, alpha);
-              ctx.beginPath();
-              ctx.moveTo(a.x, a.y);
-              ctx.lineTo(b.x, b.y);
-              ctx.stroke();
+        for (let lvIdx = 0; lvIdx < levels.length; lvIdx++) {
+          const iso = levels[lvIdx];
+          const alpha = 0.11 + lvIdx * 0.04;
+          ctx.strokeStyle = `rgba(222, 228, 238, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+
+          for (let i = 0; i < N - 1; i++) {
+            const x0 = -extent + i * step;
+            const x1 = x0 + step;
+            for (let j = 0; j < N - 1; j++) {
+              const z0 = -extent + j * step;
+              const z1 = z0 + step;
+              // Fade contours cleanly at outer horizon circle
+              if (x0 * x0 + z0 * z0 > extent * extent * 0.94) continue;
+
+              const v00 = pot[i * N + j];
+              const v10 = pot[(i + 1) * N + j];
+              const v11 = pot[(i + 1) * N + (j + 1)];
+              const v01 = pot[i * N + (j + 1)];
+
+              const b0 = v00 < iso ? 1 : 0;
+              const b1 = v10 < iso ? 2 : 0;
+              const b2 = v11 < iso ? 4 : 0;
+              const b3 = v01 < iso ? 8 : 0;
+              const code = b0 | b1 | b2 | b3;
+              if (code === 0 || code === 15) continue;
+
+              const pts = [];
+              const interp = (a, b) => Math.max(0, Math.min(1, (iso - a) / ((b - a) || 1e-6)));
+              if ((b0 > 0) !== (b1 > 0)) pts.push([x0 + interp(v00, v10) * step, z0]);
+              if ((b1 > 0) !== (b2 > 0)) pts.push([x1, z0 + interp(v10, v11) * step]);
+              if ((b2 > 0) !== (b3 > 0)) pts.push([x1 - interp(v11, v01) * step, z1]);
+              if ((b3 > 0) !== (b0 > 0)) pts.push([x0, z1 - interp(v01, v00) * step]);
+
+              if (pts.length >= 2) {
+                const pA = project([pts[0][0], 0, pts[0][1]], w, h);
+                const pB = project([pts[1][0], 0, pts[1][1]], w, h);
+                ctx.moveTo(pA.x, pA.y);
+                ctx.lineTo(pB.x, pB.y);
+              }
             }
           }
-        }
-
-        // Subtle expanding gravitational wave circles on the spacetime plane
-        for (let k = 0; k < physics.waves.length; k++) {
-          const wv = physics.waves[k];
-          const fade = Math.max(0, 1 - wv.age / wv.duration);
-          ctx.strokeStyle = isDark ? `rgba(186, 218, 255, ${(fade * 0.42).toFixed(3)})` : `rgba(38, 78, 134, ${(fade * 0.28).toFixed(3)})`;
-          ctx.lineWidth = 1.3;
-          ctx.beginPath();
-          const steps = 40;
-          for (let s = 0; s <= steps; s++) {
-            const ang = (s / steps) * Math.PI * 2;
-            const wx = wv.x + Math.cos(ang) * wv.radius;
-            const wz = wv.z + Math.sin(ang) * wv.radius;
-            const wy = baseY + physics.potentialAt(wx, wz) * 0.86;
-            const p = project([wx, wy, wz], w, h);
-            if (s === 0) ctx.moveTo(p.x, p.y);
-            else ctx.lineTo(p.x, p.y);
-          }
           ctx.stroke();
         }
-
-        // Delicate vertical gravity plumb-lines anchoring each star's 3D altitude to its well depression
-        for (const id of ['hub', 'executor', 'advisor']) {
-          const pos = getBodyPos(id);
-          const col = parseHex(models[id].color);
-          const top = project(pos, w, h);
-          const wellY = baseY + physics.potentialAt(pos[0], pos[2]) * 0.86;
-          const foot = project([pos[0], wellY, pos[2]], w, h);
-          ctx.save();
-          ctx.setLineDash([2, 4]);
-          ctx.strokeStyle = rgba(col, isDark ? 0.34 : 0.30);
-          ctx.lineWidth = 0.9;
-          ctx.beginPath();
-          ctx.moveTo(top.x, top.y);
-          ctx.lineTo(foot.x, foot.y);
-          ctx.stroke();
-          ctx.restore();
-
-          // Concentric gravity well rings at the foot
-          ctx.strokeStyle = rgba(col, isDark ? 0.36 : 0.28);
-          ctx.lineWidth = 1.0;
-          ctx.beginPath();
-          ctx.ellipse(foot.x, foot.y, 13 * zoom, 5.5 * zoom, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.strokeStyle = rgba(col, isDark ? 0.16 : 0.14);
-          ctx.beginPath();
-          ctx.ellipse(foot.x, foot.y, 24 * zoom, 10 * zoom, 0, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-
         ctx.restore();
       }
 
-      // Kinetic 3D perspective-scaled orbital ribbon trails
-      function drawOrbitalTrails(w, h, isDark) {
+      // Quiet 7px barycenter ⊕ (never animates, zero glow) & neutral 1/r² tension filaments
+      function drawGravityGeometry(w, h) {
         if (!physics) return;
+        const focus = activeFocusId();
+
+        // 1. Pairwise inverse-square tension filaments (max 0.28 alpha, 0.75px neutral warm-white)
+        const pairs = physics.getPairTensions();
         ctx.save();
-        ctx.lineCap = 'round';
-        if (isDark) ctx.globalCompositeOperation = 'lighter';
-        for (const id of ['hub', 'executor', 'advisor']) {
+        ctx.lineWidth = 0.75;
+        for (let i = 0; i < pairs.length; i++) {
+          const pair = pairs[i];
+          if (pair.tension <= 0.015) continue;
+          const focusMult = !focus || focus === pair.a || focus === pair.b ? 1.0 : 0.35;
+          const alpha = Math.min(0.28, pair.tension * 0.28) * focusMult;
+          if (alpha <= 0.008) continue;
+          const pA = project(getBodyPos(pair.a), w, h);
+          const pB = project(getBodyPos(pair.b), w, h);
+          ctx.strokeStyle = `rgba(232, 228, 220, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.moveTo(pA.x, pA.y);
+          ctx.lineTo(pB.x, pB.y);
+          ctx.stroke();
+        }
+
+        // 2. Barycenter ⊕: 7px arms (3.5px radius), 1px, ink at 18% alpha, no glow, never animates
+        const bc = project(physics.getBarycenter(), w, h);
+        const bx = Math.round(bc.x) + 0.5;
+        const by = Math.round(bc.y) + 0.5;
+        ctx.strokeStyle = 'rgba(232, 228, 220, 0.18)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(bx - 3.5, by);
+        ctx.lineTo(bx + 3.5, by);
+        ctx.moveTo(bx, by - 3.5);
+        ctx.lineTo(bx, by + 3.5);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(bx, by, 2.8, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Batched calligraphic speed-modulated orbital trails (720 pts, 10 alpha bands, zero beads)
+      function drawOrbitalTrails(w, h) {
+        if (!physics) return;
+        const focus = activeFocusId();
+        const BANDS = 10;
+
+        ctx.save();
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'butt';
+        ctx.globalCompositeOperation = 'lighter';
+
+        for (let bIdx = 0; bIdx < BODY_IDS.length; bIdx++) {
+          const id = BODY_IDS[bIdx];
           const b = physics.bodies[id];
-          const trail = b.trail;
-          if (trail.length < 3) continue;
+          const count = b.trailCount;
+          if (count < 3) continue;
+
           const m = models[id];
           const col = parseHex(m.color);
-          const acc = parseHex(m.accent);
-          const isFocus = !selected && !hoveredId ? true : (selected === id || hoveredId === id);
-          const focusMult = isFocus ? 1.0 : 0.38;
+          const coreCol = parseHex(m.core);
+          const isFocused = !focus || focus === id;
+          const focusMult = isFocused ? (focus === id ? 1.12 : 1.0) : 0.30;
 
-          let prev = project(trail[0], w, h);
-          for (let i = 1; i < trail.length; i++) {
-            const frac = i / trail.length;
-            const cur = project(trail[i], w, h);
-            const speedBoost = Math.min(1, (trail[i][3] || 0.6) * 0.55);
-            const depthDim = cur.z > 0.6 ? 0.66 : 1.0;
-            const alpha = Math.pow(frac, 1.55) * (isDark ? 0.72 : 0.52) * depthDim * focusMult;
-            const width = (0.7 + Math.pow(frac, 1.4) * (2.2 + speedBoost * 1.2)) * Math.max(0.75, Math.min(1.45, cur.scale / 105));
+          // Project ring buffer oldest -> newest into scratch typed arrays
+          const start = (b.trailHead - count + TRAIL_CAP) % TRAIL_CAP;
+          for (let i = 0; i < count; i++) {
+            const ringIdx = (start + i) % TRAIL_CAP;
+            projectInto(b.trailX[ringIdx], b.trailY[ringIdx], b.trailZ[ringIdx], w, h, i);
+            projSpd[i] = b.trailSpd[ringIdx];
+          }
 
-            if (alpha > 0.015) {
-              const rgb = frac > 0.80 ? acc : col;
-              ctx.strokeStyle = rgba(rgb, alpha);
-              ctx.lineWidth = width;
+          // Pass 1: 10 batched contiguous polyline bands (0.3px -> 1.6px, smooth alpha ramp)
+          for (let band = 0; band < BANDS; band++) {
+            const i0 = Math.floor((band / BANDS) * (count - 1));
+            const i1 = Math.floor(((band + 1) / BANDS) * (count - 1));
+            if (i1 <= i0) continue;
+
+            const frac = (band + 0.65) / BANDS;
+            const midIdx = (i0 + i1) >> 1;
+            const zDim = projZ[midIdx] > 0.5 ? Math.max(0.62, 1 - (projZ[midIdx] - 0.5) * 0.16) : 1.0;
+            const alpha = Math.min(0.88, Math.pow(frac, 1.85) * 0.76 * zDim * focusMult);
+            if (alpha < 0.012) continue;
+
+            const width = 0.32 + Math.pow(frac, 1.35) * 1.30; // 0.32 -> 1.62px
+            const bandRgb = frac > 0.86 ? mixRgb(col, coreCol, 0.32) : col;
+            ctx.strokeStyle = rgba(bandRgb, alpha);
+            ctx.lineWidth = width;
+            ctx.beginPath();
+            ctx.moveTo(projX[i0], projY[i0]);
+            for (let i = i0 + 1; i <= i1; i++) {
+              ctx.lineTo(projX[i], projY[i]);
+            }
+            ctx.stroke();
+          }
+
+          // Pass 2: Clamped speed-modulated slingshot flare (alpha <= 0.55, width <= 2.4px)
+          const flareStart = Math.floor(count * 0.32);
+          let runStart = -1;
+          let runMaxSpd = 0;
+          const flushFlare = endIdx => {
+            if (runStart < 0 || endIdx <= runStart) return;
+            const ageFrac = (endIdx / count);
+            const spdNorm = Math.min(1, Math.max(0, (runMaxSpd - 1.05) / 1.05));
+            const flareAlpha = Math.min(0.52, spdNorm * ageFrac * 0.48 * focusMult);
+            const flareWidth = Math.min(2.35, 1.15 + spdNorm * 1.15);
+            if (flareAlpha > 0.02) {
+              ctx.strokeStyle = rgba(mixRgb(col, coreCol, 0.55), flareAlpha);
+              ctx.lineWidth = flareWidth;
               ctx.beginPath();
-              ctx.moveTo(prev.x, prev.y);
-              ctx.lineTo(cur.x, cur.y);
+              ctx.moveTo(projX[runStart], projY[runStart]);
+              for (let k = runStart + 1; k <= endIdx; k++) {
+                ctx.lineTo(projX[k], projY[k]);
+              }
               ctx.stroke();
             }
-            prev = cur;
+            runStart = -1;
+            runMaxSpd = 0;
+          };
+
+          for (let i = flareStart; i < count; i++) {
+            if (projSpd[i] > 1.08) {
+              if (runStart < 0) runStart = Math.max(flareStart, i - 1);
+              if (projSpd[i] > runMaxSpd) runMaxSpd = projSpd[i];
+            } else if (runStart >= 0) {
+              flushFlare(i);
+            }
           }
+          if (runStart >= 0) flushFlare(count - 1);
         }
+
         ctx.restore();
       }
 
@@ -616,135 +670,142 @@
         return state.links.some(l => l.source === src && l.target === tgt && l.active);
       }
 
-      // Curved gravitational geodesic plasma bridge between moving stars
-      function getBridgeControl(srcId, tgtId, lift = 0.38) {
+      function getArcControl(srcId, tgtId, lift) {
         const a = getBodyPos(srcId);
         const b = getBodyPos(tgtId);
         const mx = (a[0] + b[0]) * 0.5;
         const my = (a[1] + b[1]) * 0.5;
         const mz = (a[2] + b[2]) * 0.5;
-        // Bow perpendicular to the pair vector for dramatic gravitational arc
         const dx = b[0] - a[0];
         const dz = b[2] - a[2];
         const len = Math.hypot(dx, dz) || 1;
         return [
-          mx + (-dz / len) * lift * 0.45,
+          mx + (-dz / len) * lift * 0.4,
           my + lift,
-          mz + (dx / len) * lift * 0.45,
+          mz + (dx / len) * lift * 0.4,
         ];
       }
 
-      function drawPlasmaBridge(srcId, tgtId, color, lift, w, h, isDark, phaseOffset = 0) {
-        const active = linkActive(srcId, tgtId);
-        const a = getBodyPos(srcId);
-        const b = getBodyPos(tgtId);
-        const ctrl = getBridgeControl(srcId, tgtId, lift);
-
-        const col = parseHex(color);
-        const samples = 36;
-
-        // Draw subtle baseline filament when hovered/selected or faint passive coupling
-        const passiveAlpha = (hoveredId === srcId || hoveredId === tgtId || selected === srcId || selected === tgtId)
-          ? (isDark ? 0.22 : 0.24)
-          : (isDark ? 0.065 : 0.08);
+      // Single-photon handoffs on gentle 3D arcs + soft arrival ripple on target star
+      function drawPhotonHandoffs(w, h) {
+        const cycleMs = 2600;
+        const travelFrac = 0.50; // ~1.3s flight, ~1.3s quiet pause between photons
 
         ctx.save();
-        ctx.beginPath();
-        for (let i = 0; i <= samples; i++) {
-          const p = project(bezier3(a, ctrl, b, i / samples), w, h);
-          if (i === 0) ctx.moveTo(p.x, p.y);
-          else ctx.lineTo(p.x, p.y);
-        }
-        ctx.strokeStyle = rgba(col, active ? (isDark ? 0.22 : 0.26) : passiveAlpha);
-        ctx.lineWidth = active ? 6.5 : 0.9;
-        ctx.stroke();
+        ctx.globalCompositeOperation = 'lighter';
 
-        if (!active) {
-          ctx.restore();
-          return { active: false, mid: project(bezier3(a, ctrl, b, 0.5), w, h) };
-        }
+        for (let d = 0; d < LINK_DEFS.length; d++) {
+          const def = LINK_DEFS[d];
+          if (!linkActive(def.src, def.tgt)) continue;
 
-        // Crisp luminous inner geodesic stream
-        ctx.strokeStyle = rgba(col, isDark ? 0.85 : 0.78);
-        ctx.lineWidth = 1.65;
-        ctx.stroke();
+          const phaseRaw = clock / cycleMs + def.offset;
+          const cycleNum = Math.floor(phaseRaw);
+          const fracInCycle = phaseRaw - cycleNum;
+          const prevCycle = photonCycleLast[def.key];
 
-        // Streaming luminous plasma energy packets moving from source -> target
-        if (isDark) ctx.globalCompositeOperation = 'lighter';
-        const packetCount = 3;
-        for (let k = 0; k < packetCount; k++) {
-          const head = (clock / 2900 + phaseOffset + k / packetCount) % 1;
-          for (let j = 9; j >= 0; j--) {
-            const u = head - j * 0.014;
-            if (u < 0.02 || u > 0.98) continue;
-            const pt = project(bezier3(a, ctrl, b, u), w, h);
-            const alpha = (1 - j / 10) * (isDark ? 0.9 : 0.75);
-            const rad = j === 0 ? 3.2 : 1.7 * (1 - j / 11);
-            ctx.fillStyle = j === 0 && isDark ? `rgba(255,255,255,${alpha.toFixed(3)})` : rgba(col, alpha);
-            ctx.beginPath();
-            ctx.arc(pt.x, pt.y, rad, 0, Math.PI * 2);
-            ctx.fill();
+          // Trigger arrival ripple once when photon completes flight
+          if (prevCycle !== undefined && fracInCycle >= travelFrac && prevCycle < cycleNum + 0.5) {
+            photonCycleLast[def.key] = cycleNum + 0.5;
+            arrivalRipples.push({
+              targetId: def.tgt,
+              color: models[def.src].color,
+              born: clock,
+              duration: 900,
+            });
+          } else if (prevCycle === undefined || cycleNum > Math.floor(prevCycle)) {
+            photonCycleLast[def.key] = cycleNum;
           }
-        }
-        ctx.restore();
 
-        return { active: true, mid: project(bezier3(a, ctrl, b, 0.5), w, h) };
-      }
+          if (fracInCycle >= travelFrac) continue;
+          const u = fracInCycle / travelFrac;
+          // Smooth ease-in-out flight along arc
+          const eased = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
 
-      // Keplerian session moons & independent working pulse rings around a star
-      function drawStarOrbitals(p, nodeData, w, h, isDark, layer) {
-        const m = models[p.id];
-        const pos = getBodyPos(p.id);
-        const col = parseHex(m.color);
-        const acc = parseHex(m.accent);
-        const sats = nodeData?.satellites || [];
-        const isWorking = !!(nodeData?.active);
+          const a = getBodyPos(def.src);
+          const b = getBodyPos(def.tgt);
+          const ctrl = getArcControl(def.src, def.tgt, def.lift);
+          const srcCol = parseHex(models[def.src].color);
+          const srcCore = parseHex(models[def.src].core);
 
-        // Independent expanding 3D pulse waves when a star is actively running (even with 0 active links)
-        if (isWorking && layer === 'front') {
-          ctx.save();
-          if (isDark) ctx.globalCompositeOperation = 'lighter';
-          for (let k = 0; k < 2; k++) {
-            const phase = (clock / 2100 + k * 0.5) % 1;
-            const ringR = p.r * (1.18 + phase * 1.15);
-            const alpha = (1 - phase) * (isDark ? 0.58 : 0.45);
-            ctx.strokeStyle = rgba(acc, alpha);
-            ctx.lineWidth = 1.6;
+          // Short delicate wake in source hue
+          const wakeSteps = 10;
+          ctx.lineCap = 'round';
+          for (let j = wakeSteps; j >= 1; j--) {
+            const u0 = Math.max(0, eased - j * 0.013);
+            const u1 = Math.max(0, eased - (j - 1) * 0.013);
+            if (u1 <= 0.01 || u0 >= 0.99) continue;
+            const p0 = project(bezier3(a, ctrl, b, u0), w, h);
+            const p1 = project(bezier3(a, ctrl, b, u1), w, h);
+            const fade = (1 - j / (wakeSteps + 1));
+            ctx.strokeStyle = rgba(srcCol, fade * 0.62);
+            ctx.lineWidth = 0.6 + fade * 1.1;
             ctx.beginPath();
-            ctx.ellipse(p.x, p.y, ringR, ringR * 0.44, p.id === 'hub' ? -0.25 : 0.28, 0, Math.PI * 2);
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
             ctx.stroke();
           }
-          ctx.restore();
-        }
 
-        // Pressure / selection diagnostic astrolabe halo
-        if (layer === 'front' && (selected === p.id || hoveredId === p.id || ['warning', 'critical'].includes(nodeData?.pressure))) {
-          const ringCol = nodeData?.pressure === 'critical'
-            ? [248, 113, 113]
-            : nodeData?.pressure === 'warning'
-              ? [245, 178, 76]
-              : acc;
-          ctx.save();
-          ctx.strokeStyle = rgba(ringCol, isDark ? 0.72 : 0.65);
-          ctx.lineWidth = 1.25;
-          ctx.setLineDash(selected === p.id ? [] : [4, 4]);
+          // Single bright photon head
+          const head = project(bezier3(a, ctrl, b, eased), w, h);
+          const halo = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, 9);
+          halo.addColorStop(0, rgba(srcCore, 0.92));
+          halo.addColorStop(0.35, rgba(srcCol, 0.45));
+          halo.addColorStop(1, rgba(srcCol, 0));
+          ctx.fillStyle = halo;
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.r + 9, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
+          ctx.arc(head.x, head.y, 9, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = rgba(srcCore, 0.96);
+          ctx.beginPath();
+          ctx.arc(head.x, head.y, 1.9, 0, Math.PI * 2);
+          ctx.fill();
         }
 
+        // Draw & expire target arrival ripples
+        for (let i = arrivalRipples.length - 1; i >= 0; i--) {
+          const rip = arrivalRipples[i];
+          const age = clock - rip.born;
+          if (age >= rip.duration) {
+            arrivalRipples.splice(i, 1);
+            continue;
+          }
+          const star = projectedStars.find(s => s.id === rip.targetId);
+          if (!star) continue;
+          const p = age / rip.duration;
+          const easeOut = 1 - Math.pow(1 - p, 2.2);
+          const r = star.coreR + 4 + easeOut * 26;
+          const alpha = (1 - p) * 0.48;
+          ctx.strokeStyle = rgba(parseHex(rip.color), alpha);
+          ctx.lineWidth = 1.0;
+          ctx.beginPath();
+          ctx.arc(star.x, star.y, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      // Tiny invisible-orbit session moons (1.5px dots + 12-pt silk wake, zero ellipses)
+      function drawSessionMoons(star, nodeData, w, h, layer, focusMult) {
+        const sats = nodeData?.satellites || [];
         if (!sats.length) return;
-        const count = Math.min(sats.length, 6);
-        const orbitR = m.radius + 0.24;
-        const tilt = p.id === 'hub' ? 0.52 : p.id === 'executor' ? -0.44 : 0.36;
-        const turn = p.id === 'hub' ? -0.32 : p.id === 'executor' ? 0.42 : 0.22;
+        const count = Math.min(sats.length, 3);
+        const m = models[star.id];
+        const pos = getBodyPos(star.id);
+        const col = parseHex(m.color);
+        const coreCol = parseHex(m.core);
+
+        const orbitR = 0.24 + (star.id === 'hub' ? 0.04 : 0);
+        const tilt = star.id === 'hub' ? 0.55 : star.id === 'executor' ? -0.48 : 0.38;
+        const turn = star.id === 'hub' ? -0.34 : star.id === 'executor' ? 0.44 : 0.22;
         const sinT = Math.sin(tilt), cosT = Math.cos(tilt);
         const sinR = Math.sin(turn), cosR = Math.cos(turn);
 
-        const satPoint = angle => {
-          const x = orbitR * Math.cos(angle);
-          const z = orbitR * Math.sin(angle);
+        const moonPoint = (angle, radiusScale) => {
+          const r = orbitR * radiusScale;
+          const x = r * Math.cos(angle);
+          const z = r * Math.sin(angle);
           const y = z * sinT;
           const zz = z * cosT;
           return [
@@ -754,150 +815,248 @@
           ];
         };
 
-        // Draw orbital track split cleanly by depth behind/in-front of star
         ctx.save();
-        ctx.strokeStyle = rgba(acc, isDark ? 0.24 : 0.28);
-        ctx.lineWidth = 0.85;
-        const segs = 40;
-        let prev = project(satPoint(0), w, h);
-        for (let i = 1; i <= segs; i++) {
-          const cur = project(satPoint((i / segs) * Math.PI * 2), w, h);
-          const midZ = (prev.z + cur.z) * 0.5;
-          const isBack = midZ > p.z;
-          if ((layer === 'back' && isBack) || (layer === 'front' && !isBack)) {
-            ctx.beginPath();
-            ctx.moveTo(prev.x, prev.y);
-            ctx.lineTo(cur.x, cur.y);
-            ctx.stroke();
-          }
-          prev = cur;
-        }
-
-        // Draw orbiting session moons + glowing comet tails
+        ctx.globalCompositeOperation = 'lighter';
         for (let i = 0; i < count; i++) {
-          const angle = ((clock / (5800 + i * 750)) + i / count) * Math.PI * 2;
-          const sp = project(satPoint(angle), w, h);
-          const isBack = sp.z > p.z;
+          const rScale = 1 + i * 0.24;
+          const period = 5200 + i * 1150;
+          const angle = ((clock / period) + i / count) * Math.PI * 2;
+          const mp = project(moonPoint(angle, rScale), w, h);
+          const isBack = mp.z > star.z;
           if ((layer === 'back' && !isBack) || (layer === 'front' && isBack)) continue;
 
-          // Comet tail
+          // Short 12-pt silk wake (no full ellipse!)
           ctx.beginPath();
-          for (let tStep = 0; tStep < 6; tStep++) {
-            const tp = project(satPoint(angle - tStep * 0.09), w, h);
-            if (tStep === 0) ctx.moveTo(tp.x, tp.y);
+          for (let s = 0; s < 12; s++) {
+            const tp = project(moonPoint(angle - s * 0.075, rScale), w, h);
+            if (s === 0) ctx.moveTo(tp.x, tp.y);
             else ctx.lineTo(tp.x, tp.y);
           }
-          ctx.strokeStyle = rgba(acc, isDark ? 0.5 : 0.42);
-          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = rgba(col, 0.34 * focusMult);
+          ctx.lineWidth = 0.75;
           ctx.stroke();
 
-          // Luminous probe dot
-          if (isDark) ctx.globalCompositeOperation = 'lighter';
-          ctx.fillStyle = rgba(col, isDark ? 0.55 : 0.35);
+          // Tiny 1.5px luminous dot
+          ctx.fillStyle = rgba(coreCol, 0.88 * focusMult);
           ctx.beginPath();
-          ctx.arc(sp.x, sp.y, 5.2, 0, Math.PI * 2);
+          ctx.arc(mp.x, mp.y, 1.5, 0, Math.PI * 2);
           ctx.fill();
-
-          ctx.fillStyle = isDark ? '#ffffff' : rgba(col, 0.95);
-          ctx.beginPath();
-          ctx.arc(sp.x, sp.y, 2.3, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.globalCompositeOperation = 'source-over';
         }
         ctx.restore();
       }
 
-      // Draw a luminous celestial star with volumetric corona, rotating photosphere, and telescope diffraction glint
-      function drawStar(p, nodeData, isDark) {
+      // Incandescent 4–9px star core + tight 3x bloom + wide 14x cached halo
+      function drawStar(p, nodeData) {
         const m = models[p.id];
-        const quotaFrac = typeof nodeData?.remaining_pct === 'number' ? Math.max(0.15, Math.min(1, nodeData.remaining_pct / 100)) : 0.72;
+        const focus = activeFocusId();
+        const isFocused = !focus || focus === p.id;
+        const focusMult = isFocused ? 1.0 : 0.35;
+
+        const quotaFrac = typeof nodeData?.remaining_pct === 'number'
+          ? Math.max(0.18, Math.min(1, nodeData.remaining_pct / 100))
+          : 0.75;
         const isWorking = !!(nodeData?.active);
-        const burn = Math.min(20, Number(nodeData?.burn_rate_pct_per_h) || 2);
-        const pulseSpeed = 0.0014 + burn * 0.00018;
-        const breath = 0.5 + 0.5 * Math.sin(clock * pulseSpeed + (p.id === 'executor' ? 1.7 : p.id === 'advisor' ? 3.1 : 0));
+        const depthDim = p.z > 0.4 ? Math.max(0.65, 1 - (p.z - 0.4) * 0.14) : 1.0;
 
-        // 1. Wide volumetric corona
-        const corona = getCoronaSprite(m.color, m.accent, isDark);
-        const coronaScale = p.r * (2.8 + quotaFrac * 0.95 + (isWorking ? 0.42 * breath : 0.12 * breath));
+        // Breathing corona for active bodies (~0.6Hz, 0.9 <-> 1.1 scale + subtle luminance lift)
+        const breathPhase = clock * 0.00377 + (p.id === 'executor' ? 1.8 : p.id === 'advisor' ? 3.2 : 0);
+        const breathWave = Math.sin(breathPhase); // -1..1
+        const haloBreathScale = isWorking ? (1.0 + 0.12 * breathWave) : (1.0 + 0.025 * breathWave);
+        const lumLift = isWorking ? (0.10 + 0.08 * (0.5 + 0.5 * breathWave)) : 0;
+
+        const col = parseHex(m.color);
+        const coreCol = parseHex(m.core);
+
+        // 1. Wide faint halo (~14x core, cached sprite)
+        const halo = getHaloSprite(m.color);
+        const haloR = p.coreR * 13.5 * haloBreathScale * (0.82 + 0.22 * quotaFrac);
         ctx.save();
-        if (isDark) ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = (isDark ? 0.78 : 0.65) * (0.62 + 0.38 * quotaFrac);
-        ctx.drawImage(corona, p.x - coronaScale, p.y - coronaScale, coronaScale * 2, coronaScale * 2);
-        ctx.restore();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = Math.min(1, (0.68 + lumLift) * depthDim * focusMult);
+        ctx.drawImage(halo, p.x - haloR, p.y - haloR, haloR * 2, haloR * 2);
 
-        // 2. Subtle astronomical telescope cross-diffraction flare (in dark observatory mode)
-        if (isDark) {
-          const flareLen = p.r * (1.75 + quotaFrac * 1.15 + (isWorking ? 0.35 * breath : 0));
-          const acc = parseHex(m.accent);
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.translate(p.x, p.y);
-          for (const ang of [0, Math.PI / 2]) {
-            ctx.save();
-            ctx.rotate(ang);
-            const lg = ctx.createLinearGradient(-flareLen, 0, flareLen, 0);
-            lg.addColorStop(0, rgba(acc, 0));
-            lg.addColorStop(0.45, rgba(acc, 0.22 * quotaFrac));
-            lg.addColorStop(0.5, rgba([255, 255, 255], 0.45 * quotaFrac));
-            lg.addColorStop(0.55, rgba(acc, 0.22 * quotaFrac));
-            lg.addColorStop(1, rgba(acc, 0));
-            ctx.fillStyle = lg;
-            ctx.fillRect(-flareLen, -0.85, flareLen * 2, 1.7);
-            ctx.restore();
-          }
-          ctx.restore();
-        }
+        // 2. Tight bloom (~3.2x core) bridging halo hue into incandescent core
+        const bloomR = p.coreR * 3.2 * (isWorking ? (1.0 + 0.08 * breathWave) : 1.0);
+        const bg = ctx.createRadialGradient(p.x, p.y, p.coreR * 0.35, p.x, p.y, bloomR);
+        bg.addColorStop(0, rgba(coreCol, (0.78 + lumLift) * depthDim * focusMult));
+        bg.addColorStop(0.45, rgba(col, (0.38 + lumLift * 0.6) * depthDim * focusMult));
+        bg.addColorStop(1, rgba(col, 0));
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, bloomR, 0, Math.PI * 2);
+        ctx.fill();
 
-        // 3. Rotating procedural turbulent photosphere
-        const sprite = getPhotosphereSprite(m.color, m.accent, isDark);
-        const spin = (clock * (0.00016 + burn * 0.000025)) * (p.id === 'executor' ? -1.2 : 1.0);
-        const drawR = p.r * (1.135); // Compensate for sprite 0.44 radius margin
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(spin);
-        ctx.drawImage(sprite, -drawR, -drawR, drawR * 2, drawR * 2);
-        ctx.restore();
-
-        // 4. Inner incandescent core highlight (subtle breathing luminosity preserving photosphere detail)
-        if (isDark) {
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          const coreR = p.r * (0.44 + 0.10 * breath);
-          const cg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, coreR);
-          cg.addColorStop(0, `rgba(255, 255, 255, ${(0.18 + 0.12 * quotaFrac).toFixed(3)})`);
-          cg.addColorStop(1, 'rgba(255, 255, 255, 0)');
-          ctx.fillStyle = cg;
+        // 3. Active expanding breathing hairline ring (subtle, guarantees crisp motion even with 0 links)
+        if (isWorking) {
+          const pCycle = (clock / 2200 + (p.id === 'executor' ? 0.35 : 0)) % 1;
+          const ringR = p.coreR * (1.8 + pCycle * 4.4);
+          const ringAlpha = (1 - pCycle) * (1 - pCycle) * 0.42 * focusMult;
+          ctx.strokeStyle = rgba(col, ringAlpha);
+          ctx.lineWidth = 0.9;
           ctx.beginPath();
-          ctx.arc(p.x, p.y, coreR, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.arc(p.x, p.y, ringR, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // 4. Crisp near-white core (4–9px CSS at zoom 1; hue < 15% chroma)
+        const cg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.coreR);
+        cg.addColorStop(0, rgba([255, 255, 255], 0.98 * depthDim * focusMult));
+        cg.addColorStop(0.62, rgba(coreCol, 0.96 * depthDim * focusMult));
+        cg.addColorStop(0.88, rgba(mixRgb(coreCol, col, 0.45), 0.72 * depthDim * focusMult));
+        cg.addColorStop(1, rgba(col, 0));
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.coreR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 5. Diagnostic ring ONLY when pressure is warning/critical or star is actively selected
+        if (selected === p.id || ['warning', 'critical'].includes(nodeData?.pressure)) {
+          const ringCol = nodeData?.pressure === 'critical'
+            ? [255, 107, 94] // --signal #FF6B5E
+            : nodeData?.pressure === 'warning'
+              ? [255, 164, 94]
+              : [232, 228, 220];
+          ctx.save();
+          ctx.strokeStyle = rgba(ringCol, selected === p.id ? 0.55 : 0.65);
+          ctx.lineWidth = 1;
+          ctx.setLineDash(selected === p.id ? [] : [2.5, 3.5]);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.coreR + 6.5, 0, Math.PI * 2);
+          ctx.stroke();
           ctx.restore();
         }
       }
 
-      // Gravitational lensing Einstein shimmer when one star passes visually near another in 3D depth
-      function drawGravitationalLensing(points, isDark) {
-        if (!isDark) return;
+      // Faint Einstein lensing arc ONLY on the nearer star during very close visual passes
+      function drawCloseEncounterLensing(points) {
         for (let i = 0; i < points.length; i++) {
           for (let j = i + 1; j < points.length; j++) {
-            const back = points[i]; // larger z = farther
+            const back = points[i];
             const front = points[j];
             const dist = Math.hypot(front.x - back.x, front.y - back.y);
-            const thresh = (front.r + back.r) * 2.1;
+            const thresh = (front.coreR + back.coreR) * 4.2;
             if (dist < thresh && dist > 1) {
               const strength = Math.pow(1 - dist / thresh, 2);
               const ang = Math.atan2(back.y - front.y, back.x - front.x);
-              const col = parseHex(models[back.id].accent);
+              const col = parseHex(models[back.id].color);
               ctx.save();
               ctx.globalCompositeOperation = 'lighter';
-              ctx.strokeStyle = rgba(col, strength * 0.48);
-              ctx.lineWidth = 1.6;
+              ctx.strokeStyle = rgba(col, Math.min(0.36, strength * 0.36));
+              ctx.lineWidth = 1.0;
               ctx.beginPath();
-              ctx.arc(front.x, front.y, front.r * 1.24, ang - 0.85, ang + 0.85);
+              ctx.arc(front.x, front.y, front.coreR * 2.1, ang - 0.72, ang + 0.72);
               ctx.stroke();
               ctx.restore();
             }
           }
         }
+      }
+
+      // Position transparent `.orbit-nodes button` labels and draw crisp 18px 45° hairline leaders on Canvas
+      function positionNodesAndDrawLeaders(w, h) {
+        const focus = activeFocusId();
+        const placed = [];
+        const ARM = 18;
+        const DIAG = Math.round(ARM * 0.7071); // ~13px
+        const topSafe = 54;
+        const bottomSafe = 66;
+
+        ctx.save();
+        for (const id of ['hub', 'advisor', 'executor']) {
+          const p = projectedStars.find(pt => pt.id === id);
+          if (!p) continue;
+          const b = nodeButtons[id];
+          const { w: lw, h: lh } = nodeSizes[id];
+          const isFocused = !focus || focus === id;
+
+          // Candidate 45° placements: upper-right, upper-left, lower-right, lower-left
+          const preferLeft = p.x > w * 0.64;
+          const rStart = p.coreR + 5;
+          const candidates = [
+            { side: 'right', dx: 1, dy: -1, x: p.x + rStart + DIAG + 6, y: p.y - rStart - DIAG - lh * 0.5 },
+            { side: 'left', dx: -1, dy: -1, x: p.x - rStart - DIAG - 6 - lw, y: p.y - rStart - DIAG - lh * 0.5 },
+            { side: 'right', dx: 1, dy: 1, x: p.x + rStart + DIAG + 6, y: p.y + rStart + DIAG - lh * 0.5 },
+            { side: 'left', dx: -1, dy: 1, x: p.x - rStart - DIAG - 6 - lw, y: p.y + rStart + DIAG - lh * 0.5 },
+          ];
+          if (preferLeft) {
+            [candidates[0], candidates[1]] = [candidates[1], candidates[0]];
+            [candidates[2], candidates[3]] = [candidates[3], candidates[2]];
+          }
+
+          let chosen = candidates[0];
+          let tx = 14, ty = topSafe, bestScore = Infinity;
+
+          for (const c of candidates) {
+            const x = Math.round(Math.max(14, Math.min(w - lw - 14, c.x)) * 2) / 2;
+            const y = Math.round(Math.max(topSafe, Math.min(h - lh - bottomSafe, c.y)) * 2) / 2;
+            const hitsLabel = placed.some(box => x < box.right + 10 && x + lw + 10 > box.x && y < box.bottom + 8 && y + lh + 8 > box.y);
+            const hitsStar = projectedStars.some(q => x < q.x + q.coreR + 14 && x + lw > q.x - q.coreR - 14 && y < q.y + q.coreR + 14 && y + lh > q.y - q.coreR - 14);
+            const clampPenalty = (Math.abs(x - c.x) + Math.abs(y - c.y)) > 24 ? 0.5 : 0;
+            const score = (hitsLabel ? 3 : 0) + (hitsStar ? 2 : 0) + clampPenalty;
+            if (score < bestScore) {
+              bestScore = score;
+              tx = x;
+              ty = y;
+              chosen = c;
+            }
+            if (score === 0) break;
+          }
+
+          // If still colliding with another label, nudge vertically cleanly
+          for (const box of placed) {
+            if (tx < box.right + 8 && tx + lw + 8 > box.x && ty < box.bottom + 6 && ty + lh + 6 > box.y) {
+              const altUp = box.y - lh - 8;
+              const altDown = box.bottom + 8;
+              ty = altUp >= topSafe ? altUp : Math.min(h - lh - bottomSafe, altDown);
+            }
+          }
+
+          placed.push({ x: tx, y: ty, right: tx + lw, bottom: ty + lh });
+
+          // Draw crisp hairline 45° leader line directly on canvas
+          const anchorX = chosen.side === 'right' ? tx - 4 : tx + lw + 4;
+          const anchorY = ty + lh * 0.42;
+          const elbowX = anchorX - (chosen.side === 'right' ? 8 : -8);
+          const vx = elbowX - p.x;
+          const vy = anchorY - p.y;
+          const dist = Math.hypot(vx, vy) || 1;
+          if (dist > p.coreR + 6 && dist < 240) {
+            const sx = p.x + (vx / dist) * (p.coreR + 5);
+            const sy = p.y + (vy / dist) * (p.coreR + 5);
+            const leaderAlpha = focus === id ? 0.54 : isFocused ? 0.22 : 0.08;
+            ctx.strokeStyle = `rgba(232, 228, 220, ${leaderAlpha.toFixed(3)})`;
+            ctx.lineWidth = 0.85;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(elbowX, anchorY);
+            ctx.lineTo(anchorX, anchorY);
+            ctx.stroke();
+
+            ctx.fillStyle = rgba(parseHex(models[id].color), focus === id ? 0.85 : isFocused ? 0.48 : 0.18);
+            ctx.beginPath();
+            ctx.arc(anchorX, anchorY, 1.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          const zi = String(Math.round(100 - p.z * 10));
+          const prevPos = lastNodePos[id];
+          if (tx !== prevPos.tx || ty !== prevPos.ty) {
+            b.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+            prevPos.tx = tx;
+            prevPos.ty = ty;
+          }
+          if (zi !== prevPos.zi) {
+            b.style.zIndex = zi;
+            prevPos.zi = zi;
+          }
+          if (chosen.side !== prevPos.side) {
+            b.dataset.side = chosen.side;
+            prevPos.side = chosen.side;
+          }
+          b.dataset.dim = String(!!focus && focus !== id);
+        }
+        ctx.restore();
       }
 
       function measureNodeSizes() {
@@ -914,7 +1073,7 @@
         eraPill.dataset.era = m.era;
         const eraKey = m.era === 'syzygy' ? 'eraSyzygy' : m.era === 'stable' ? 'eraStable' : 'eraChaotic';
         eraText.textContent = t(eraKey);
-        eraMetric.textContent = `${m.minDistance.toFixed(2)} AU · λ ${m.chaosIndex.toFixed(2)}`;
+        eraMetric.textContent = `· ${m.minDistance.toFixed(2)} AU · λ ${m.chaosIndex.toFixed(2)}`;
       }
 
       function draw() {
@@ -931,128 +1090,56 @@
         }
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        const isDark = document.documentElement.dataset.theme === 'dark';
-        const backdrop = getBackdrop(w, h, isDark);
-        ctx.drawImage(backdrop, 0, 0, w, h);
+        ctx.drawImage(getBackdrop(w, h), 0, 0, w, h);
 
         updateCamera(w, h);
-        drawStarfield(w, h, isDark);
-        drawSpacetimeWell(w, h, isDark);
-        drawOrbitalTrails(w, h, isDark);
+        drawStarfield(w, h);
+        drawEquipotentialsAndWaves(w, h);
+        drawGravityGeometry(w, h);
+        drawOrbitalTrails(w, h);
 
         const nodesList = state?.nodes || [];
-        projectedStars = ['hub', 'executor', 'advisor']
+        projectedStars = BODY_IDS
           .map(id => {
             const m = models[id];
             const nodeData = nodesList.find(n => n.id === id);
+            const body = physics?.bodies?.[id];
             const pos = getBodyPos(id);
             const pt = project(pos, w, h);
-            const quotaScale = typeof nodeData?.remaining_pct === 'number'
-              ? 0.88 + Math.min(1, Math.max(0, nodeData.remaining_pct / 100)) * 0.22
-              : 1.0;
-            const r = Math.max(12, pt.scale * m.radius * quotaScale);
-            return { id, ...pt, r, r2: r * r, nodeData };
+            const mass = body ? body.mass : 1.0;
+            const depthScale = Math.max(0.76, Math.min(1.16, 9.0 / (9.0 + pt.z)));
+            const zoomScale = Math.max(0.75, Math.min(1.35, Math.sqrt(zoom)));
+            // Core strictly 4–9px CSS at zoom 1 (gentle sqrt mass scale)
+            const baseCore = Math.min(8.6, Math.max(4.4, 3.8 + Math.sqrt(mass) * 2.4));
+            const coreR = baseCore * depthScale * zoomScale;
+            return { id, ...pt, coreR, r: Math.max(14, coreR * 2.4), nodeData };
           })
           .sort((a, b) => b.z - a.z);
 
-        // Tidal plasma bridges between moving stars
-        const disp = drawPlasmaBridge('hub', 'executor', models.hub.color, 0.34, w, h, isDark, 0.0);
-        const rec = drawPlasmaBridge('executor', 'hub', models.executor.color, -0.30, w, h, isDark, 0.35);
-        const consH = drawPlasmaBridge('hub', 'advisor', models.advisor.color, 0.36, w, h, isDark, 0.62);
-        const consBack = drawPlasmaBridge('advisor', 'hub', models.advisor.color, -0.26, w, h, isDark, 0.18);
-        drawPlasmaBridge('executor', 'advisor', models.advisor.color, 0.30, w, h, isDark, 0.48);
+        // Single-photon directed agent handoffs & arrival ripples
+        drawPhotonHandoffs(w, h);
 
-        // Depth-sorted stars with back/front Keplerian session satellites
+        // Depth-sorted stars with invisible-orbit tiny moons
+        const focus = activeFocusId();
         for (let i = 0; i < projectedStars.length; i++) {
           const p = projectedStars[i];
-          drawStarOrbitals(p, p.nodeData, w, h, isDark, 'back');
-          drawStar(p, p.nodeData, isDark);
-          drawStarOrbitals(p, p.nodeData, w, h, isDark, 'front');
+          const fMult = !focus || focus === p.id ? 1.0 : 0.35;
+          drawSessionMoons(p, p.nodeData, w, h, 'back', fMult);
+          drawStar(p, p.nodeData);
+          drawSessionMoons(p, p.nodeData, w, h, 'front', fMult);
         }
 
-        drawGravitationalLensing(projectedStars, isDark);
+        drawCloseEncounterLensing(projectedStars);
+        positionNodesAndDrawLeaders(w, h);
 
-        // Collision-free floating telemetry callouts for the 3 moving stars
-        const placed = [];
-        for (const id of ['hub', 'advisor', 'executor']) {
-          const p = projectedStars.find(pt => pt.id === id);
-          if (!p) continue;
-          const b = nodeButtons[id];
-          const { w: lw, h: lh } = nodeSizes[id];
-          const left = p.x - p.r - lw - 16;
-          const right = p.x + p.r + 16;
-          const sideY = p.y - lh / 2;
-          const centerX = p.x - lw / 2;
-          const below = p.y + p.r + 12;
-          const above = p.y - p.r - lh - 12;
-          const preferLeft = p.x < w * 0.45;
-          const candidates = [
-            [preferLeft ? left : right, sideY],
-            [preferLeft ? right : left, sideY],
-            [centerX, below],
-            [centerX, above],
-          ];
-          for (const box of placed) {
-            candidates.push([centerX, box.y - lh - 6], [centerX, box.bottom + 6]);
-          }
-          let tx = 10, ty = 10, best = Infinity;
-          for (const [cx, cy] of candidates) {
-            const x = Math.round(Math.max(10, Math.min(w - lw - 10, cx)) * 2) / 2;
-            const y = Math.round(Math.max(10, Math.min(h - lh - 58, cy)) * 2) / 2;
-            const collision = placed.some(box => x < box.right + 6 && x + lw + 6 > box.x && y < box.bottom + 6 && y + lh + 6 > box.y);
-            const covers = projectedStars.some(q => x < q.x + q.r + 4 && x + lw > q.x - q.r - 4 && y < q.y + q.r + 4 && y + lh > q.y - q.r - 4);
-            const score = (collision ? 2 : 0) + (covers ? 1 : 0);
-            if (score < best) { tx = x; ty = y; best = score; }
-            if (!score) break;
-          }
-          placed.push({ x: tx, y: ty, right: tx + lw, bottom: ty + lh });
-          const zi = String(Math.round(100 - p.z * 10));
-          const prevPos = lastNodePos[id];
-          if (tx !== prevPos.tx || ty !== prevPos.ty) {
-            b.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
-            prevPos.tx = tx;
-            prevPos.ty = ty;
-          }
-          if (zi !== prevPos.zi) {
-            b.style.zIndex = zi;
-            prevPos.zi = zi;
-          }
-        }
-
-        // Preserve exact data-active-pulses attribute contract
+        // Preserve exact data-active-pulses attribute contract for E2E verification
         const activeStr = nodesList.filter(n => n.active).map(n => n.id).join(',');
         if (activeStr !== lastActivePulses) {
           root.dataset.activePulses = activeStr;
           lastActivePulses = activeStr;
         }
 
-        // Floating route badges at midpoints of active tidal bridges
-        const labelSpecs = [
-          ['dispatch', disp.mid, -14, disp.active],
-          ['receipt', rec.mid, 14, rec.active],
-          ['consult', consH.active ? consH.mid : consBack.mid, -14, consH.active || consBack.active],
-        ];
-        for (const [key, pt, dy, isLit] of labelSpecs) {
-          const el = routeEls[key];
-          if (!el) continue;
-          const prev = lastRouteState[key] || { x: NaN, y: NaN, lit: null };
-          if (isLit !== prev.lit) {
-            el.classList.toggle('lit', isLit);
-            prev.lit = isLit;
-          }
-          if (isLit || Number.isNaN(prev.x)) {
-            const rx = Math.round(pt.x * 2) / 2;
-            const ry = Math.round((pt.y + dy) * 2) / 2;
-            if (rx !== prev.x || ry !== prev.y) {
-              el.style.transform = `translate3d(${rx}px, ${ry}px, 0) translate(-50%, -50%)`;
-              prev.x = rx;
-              prev.y = ry;
-            }
-          }
-          lastRouteState[key] = prev;
-        }
-
-        if (clock - lastEraStamp > 450) {
+        if (clock - lastEraStamp > 420) {
           lastEraStamp = clock;
           updateEraBadge();
         }
@@ -1080,6 +1167,7 @@
         const burn = typeof n.burn_rate_pct_per_h === 'number' ? `${n.burn_rate_pct_per_h.toFixed(1)}%/h` : '—';
         const eta = typeof n.eta_minutes === 'number' ? (n.eta_minutes >= 60 ? `${(n.eta_minutes / 60).toFixed(1)}h` : `${n.eta_minutes}m`) : '—';
         const pKey = { normal: 'pressureNormal', warning: 'pressureWarning', critical: 'pressureCritical' }[n.pressure] || 'pressureUnknown';
+        const showPressure = n.pressure && n.pressure !== 'normal';
         const activity = i18n.activityLabel(n);
         const pool = i18n.quotaPool(n);
         const body = physics?.bodies?.[n.id];
@@ -1091,7 +1179,7 @@
         content.innerHTML = `
           <div class="orbit-card-heading">
             <h2>${esc(n.name)}${n.provider ? ` · ${esc(n.provider)}` : ''}</h2>
-            <span class="pressure-tag" data-pressure="${esc(n.pressure)}">${t(pKey)}</span>
+            ${showPressure ? `<span class="pressure-tag" data-pressure="${esc(n.pressure)}">${t(pKey)}</span>` : ''}
             <small class="empty-note">${esc(lang === 'zh' ? n.role_zh : n.role_en)}</small>
           </div>
           <dl>
@@ -1114,50 +1202,61 @@
         `;
       }
 
-      function renderEvents() {
-        const list = $('.orbit-events ol');
-        const evs = state?.events || [];
-        if (!evs.length) {
-          list.innerHTML = `<li><span class="empty-note">${t('dispatchesEmpty')}</span></li>`;
-          return;
+      function syncToolButtonLabels() {
+        const map = {
+          well: t('orbitWell'),
+          perturb: t('orbitPerturb'),
+          reset: t('orbitReset'),
+          pause: t(paused ? 'orbitResume' : 'orbitPause'),
+        };
+        for (const [act, label] of Object.entries(map)) {
+          const btn = $(`[data-action="${act}"]`);
+          if (!btn) continue;
+          btn.setAttribute('aria-label', label);
+          btn.setAttribute('title', label);
+          const sp = btn.querySelector('span');
+          if (sp) sp.textContent = label;
         }
-        list.innerHTML = evs.map(ev => {
-          const sName = models[ev.source]?.name || ev.source;
-          const tName = models[ev.target]?.name || ev.target;
-          return `<li>
-            <span class="route-tag">${esc(sName)} → ${esc(tName)}</span>
-            <span>${esc(ev.summary || ev.kind)}</span>
-            <small>${esc(ev.status)} · ${esc((ev.at || '').slice(11, 19))}</small>
-          </li>`;
-        }).join('');
+        $('[data-action="well"]')?.setAttribute('aria-pressed', String(showWell));
+        $('[data-action="pause"]')?.setAttribute('aria-pressed', String(paused));
+        if (expandEl) {
+          const expLabel = t('orbitExpand') !== 'orbitExpand' ? t('orbitExpand') : t('btnOrbitFull');
+          expandEl.setAttribute('aria-label', expLabel);
+          expandEl.setAttribute('title', expLabel);
+        }
       }
 
       function renderLabels() {
         const lang = i18n.getLang();
         root.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
-        $('[data-action="pause"]').textContent = t(paused ? 'orbitResume' : 'orbitPause');
-        $('[data-action="well"]').setAttribute('aria-pressed', String(showWell));
+        syncToolButtonLabels();
+
         const curRegime = physics ? physics.getRegime() : 'chaos';
         root.querySelectorAll('[data-regime]').forEach(btn => {
           btn.setAttribute('aria-pressed', String(btn.dataset.regime === curRegime));
         });
 
         demoBadge.hidden = !state?.is_demo;
+        const demoTxt = t('orbitDemoTag');
+        demoBadge.textContent = demoTxt !== 'orbitDemoTag' ? demoTxt : 'DEMO · synthetic';
+
         syncEl.textContent = offline
           ? t('statusOffline')
           : state?.server_time
-            ? `${state.is_demo ? t('statusDemo') : t('statusLive')} · ${new Date(state.server_time).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : 'en-GB')}`
+            ? new Date(state.server_time).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : 'en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
             : t('statusConnecting');
 
         let labelsChanged = false;
-        for (const [id, m] of Object.entries(models)) {
+        for (const id of BODY_IDS) {
+          const m = models[id];
           const b = nodeButtons[id];
           b.style.setProperty('--node-color', m.color);
           const n = state?.nodes?.find(item => item.id === id);
           const activity = i18n.activityLabel(n);
           const satCount = n?.concurrent ? ` · ${n.concurrent}` : '';
-          const pctStr = typeof n?.remaining_pct === 'number' ? ` ${Math.round(n.remaining_pct)}%` : '';
-          const nextHtml = `<strong><i class="star-dot"></i>${esc(m.name)}${m.provider ? ` · ${esc(m.provider)}` : ''}<em class="star-pct">${pctStr}</em></strong><small>${esc(activity || (lang === 'zh' ? m.role_zh : m.role_en))}${satCount}</small>`;
+          const pctStr = typeof n?.remaining_pct === 'number' ? `${Math.round(n.remaining_pct)}%` : '';
+          const subText = activity || (lang === 'zh' ? m.role_zh : m.role_en);
+          const nextHtml = `<strong><i class="star-dot"></i>${esc(m.name)}${m.provider ? ` · ${esc(m.provider)}` : ''}<em class="star-pct">${pctStr}</em></strong><small>${esc(subText)}${satCount}</small>`;
           if (nextHtml !== lastButtonHtml[id]) {
             b.innerHTML = nextHtml;
             lastButtonHtml[id] = nextHtml;
@@ -1167,7 +1266,6 @@
         if (labelsChanged) measureNodeSizes();
         updateEraBadge();
         renderDetail();
-        renderEvents();
         invalidate();
       }
 
@@ -1184,9 +1282,10 @@
       });
 
       function resetView() {
-        yaw = -0.32;
-        pitch = 0.36;
-        zoom = 1.04;
+        yaw = -0.34;
+        pitch = 0.34;
+        zoom = 1.0;
+        targetZoom = 1.0;
         panX = 0;
         panY = 0;
         velocity = 0;
@@ -1205,12 +1304,13 @@
       $('.orbit-tools').onclick = e => {
         const act = e.target.closest('button')?.dataset.action;
         if (!act) return;
+        lastUserInteract = performance.now();
         if (act === 'reset') resetView();
-        if (act === 'in') { zoom = Math.min(2.4, zoom + 0.14); invalidate(); }
-        if (act === 'out') { zoom = Math.max(0.6, zoom - 0.14); invalidate(); }
+        if (act === 'in') { targetZoom = Math.min(2.3, targetZoom * 1.18); invalidate(); }
+        if (act === 'out') { targetZoom = Math.max(0.62, targetZoom / 1.18); invalidate(); }
         if (act === 'well') { showWell = !showWell; renderLabels(); }
         if (act === 'perturb' && physics) {
-          physics.perturb((Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, 1.0);
+          physics.perturb((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, 1.0);
           renderLabels();
         }
         if (act === 'pause') { paused = !paused; renderLabels(); }
@@ -1218,7 +1318,9 @@
 
       // Interactive pointer orbit, direct star clicking, and Shift+Click gravitational perturbation
       stage.onpointerdown = e => {
-        if (e.button !== 0 || e.target.closest('.orbit-tools') || e.target.closest('.orbit-regime-group') || e.target.closest('.orbit-nodes button')) return;
+        if (e.button !== 0 || e.target.closest('.orbit-tools') || e.target.closest('.orbit-regime-group') || e.target.closest('.orbit-nodes button') || e.target.closest('.orbit-expand')) return;
+        lastUserInteract = performance.now();
+        if (hintEl) hintEl.dataset.dismissed = '1';
         velocity = 0;
         tiltVelocity = 0;
         suppressClick = false;
@@ -1234,7 +1336,7 @@
           let hit = null;
           for (let i = projectedStars.length - 1; i >= 0; i--) {
             const p = projectedStars[i];
-            if (Math.hypot(mx - p.x, my - p.y) <= p.r + 10) {
+            if (Math.hypot(mx - p.x, my - p.y) <= Math.max(18, p.coreR * 2.8)) {
               hit = p.id;
               break;
             }
@@ -1247,14 +1349,15 @@
           return;
         }
         if (e.pointerId !== drag.id) return;
+        lastUserInteract = performance.now();
         const dx = e.clientX - drag.x;
         const dy = e.clientY - drag.y;
         if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4) suppressClick = true;
         const dt = Math.max(8, e.timeStamp - drag.t);
-        yaw -= dx / 185;
-        pitch = Math.max(-0.92, Math.min(1.05, pitch - dy / 185));
-        velocity = (-dx / 185) / dt;
-        tiltVelocity = (-dy / 185) / dt;
+        yaw -= dx / 190;
+        pitch = Math.max(-0.92, Math.min(1.05, pitch - dy / 190));
+        velocity = (-dx / 190) / dt;
+        tiltVelocity = (-dy / 190) / dt;
         drag.x = e.clientX;
         drag.y = e.clientY;
         drag.t = e.timeStamp;
@@ -1263,6 +1366,7 @@
       const endDrag = e => {
         if (!drag || e.pointerId !== drag.id) return;
         if (stage.hasPointerCapture(drag.id)) stage.releasePointerCapture(drag.id);
+        lastUserInteract = performance.now();
         if (!suppressClick) {
           const rect = canvas.getBoundingClientRect();
           const mx = e.clientX - rect.left;
@@ -1270,7 +1374,7 @@
           let hit = null;
           for (let i = projectedStars.length - 1; i >= 0; i--) {
             const p = projectedStars[i];
-            if (Math.hypot(mx - p.x, my - p.y) <= p.r + 12) {
+            if (Math.hypot(mx - p.x, my - p.y) <= Math.max(18, p.coreR * 2.8)) {
               hit = p.id;
               break;
             }
@@ -1282,6 +1386,11 @@
             const gz = ((my / rect.height) - 0.5) * 3.0;
             physics.perturb(gx, gz, 1.0);
             renderLabels();
+          } else if (selected) {
+            selected = null;
+            card.hidden = true;
+            renderDetail();
+            invalidate();
           }
         }
         drag = null;
@@ -1291,12 +1400,13 @@
 
       stage.addEventListener('wheel', e => {
         e.preventDefault();
-        zoom = Math.max(0.6, Math.min(2.4, zoom * Math.exp(-e.deltaY * 0.002)));
+        lastUserInteract = performance.now();
+        targetZoom = Math.max(0.62, Math.min(2.3, targetZoom * Math.exp(-e.deltaY * 0.0018)));
         invalidate();
       }, { passive: false });
 
       stage.addEventListener('dblclick', e => {
-        if (!e.target.closest('.orbit-tools') && !e.target.closest('.orbit-regime-group')) resetView();
+        if (!e.target.closest('.orbit-tools') && !e.target.closest('.orbit-regime-group') && !e.target.closest('.orbit-expand')) resetView();
       });
 
       function isHiddenOrCollapsed() {
@@ -1304,8 +1414,8 @@
       }
 
       function targetFrameMs() {
-        if (drag || Math.abs(velocity) + Math.abs(tiltVelocity) > 0.00002) return 16;
-        if (windowFocused) return 24;
+        if (drag || Math.abs(velocity) + Math.abs(tiltVelocity) > 0.00002 || Math.abs(targetZoom - zoom) > 0.002) return 16;
+        if (windowFocused) return 22;
         return 220;
       }
 
@@ -1351,21 +1461,29 @@
         const simDt = Math.min(rawDt, 80) * 0.001;
 
         if (!drag && (Math.abs(velocity) + Math.abs(tiltVelocity) > 0.00002)) {
-          const decay = Math.exp(-inertiaDt / 180);
-          yaw += velocity * inertiaDt * 0.7;
-          pitch = Math.max(-0.92, Math.min(1.05, pitch + tiltVelocity * inertiaDt * 0.7));
+          const decay = Math.exp(-inertiaDt / 190);
+          yaw += velocity * inertiaDt * 0.72;
+          pitch = Math.max(-0.92, Math.min(1.05, pitch + tiltVelocity * inertiaDt * 0.72));
           velocity *= decay;
           tiltVelocity *= decay;
           dirty = true;
         }
 
+        if (Math.abs(targetZoom - zoom) > 0.001) {
+          zoom += (targetZoom - zoom) * (1 - Math.exp(-simDt * 11));
+          dirty = true;
+        } else {
+          zoom = targetZoom;
+        }
+
         if (!paused) {
           clock += Math.min(rawDt, 100);
-          // Very gentle observatory camera drift when hands-off for subtle 3D parallax
-          if (!drag && Math.abs(velocity) < 0.00002) {
-            yaw += simDt * 0.045;
+          // Very slow observatory azimuth auto-drift (~1 rev / 6 min); resumes 8s after user interaction
+          const idleMs = now - lastUserInteract;
+          if (!reducedMotion && !drag && Math.abs(velocity) < 0.00002 && idleMs > 8000) {
+            yaw += simDt * 0.0175;
           }
-          if (physics) physics.step(simDt * 0.72);
+          if (physics) physics.step(simDt * 0.82, { reducedMotion });
           dirty = true;
         }
 
@@ -1373,7 +1491,7 @@
           draw();
           dirty = false;
         }
-        if (!paused || drag || Math.abs(velocity) + Math.abs(tiltVelocity) > 0.00002) {
+        if (!paused || drag || Math.abs(velocity) + Math.abs(tiltVelocity) > 0.00002 || Math.abs(targetZoom - zoom) > 0.001) {
           scheduleNext(targetFrameMs());
         }
       }
@@ -1394,11 +1512,9 @@
         io.observe(stage);
       }
 
-      const mo = new MutationObserver(() => {
-        backdropCache.canvas = null;
-        invalidate();
-      });
-      mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      if (typeof reducedMotionQuery.addEventListener === 'function') {
+        reducedMotionQuery.addEventListener('change', e => { reducedMotion = e.matches; });
+      }
       window.addEventListener('tribody-lang', renderLabels);
 
       window.addEventListener('focus', () => { windowFocused = true; invalidate(); });
@@ -1425,6 +1541,7 @@
               models[node.id].role_zh = node.role_zh || models[node.id].role_zh;
               const upgraded = STELLAR_COLOR_UPGRADE[String(node.color || '').toUpperCase()];
               if (upgraded) {
+                models[node.id].core = upgraded.core;
                 models[node.id].color = upgraded.color;
                 models[node.id].accent = upgraded.accent;
               } else if (node.color) {
@@ -1437,6 +1554,13 @@
             physics.setTelemetry(orbitState.nodes || [], orbitState.links || []);
           }
           renderLabels();
+        },
+        highlightStar(id) {
+          const next = id && models[id] ? id : null;
+          if (next !== externalHighlightId) {
+            externalHighlightId = next;
+            invalidate();
+          }
         },
         focusStar(id) {
           if (models[id]) choose(id);

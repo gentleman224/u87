@@ -6,13 +6,20 @@
   const savedTheme = localStorage.getItem('tribody-theme');
   if (savedTheme === 'light' || savedTheme === 'dark') document.documentElement.dataset.theme = savedTheme;
 
-  const COLOR_UPGRADE = { '#3B82F6': '#68A8FF', '#10A37F': '#3AD6B4', '#D97757': '#E89558' };
-  const starColor = c => COLOR_UPGRADE[String(c || '').toUpperCase()] || c || '#68A8FF';
+  const COLOR_UPGRADE = {
+    '#3B82F6': '#7EA4FF',
+    '#68A8FF': '#7EA4FF',
+    '#10A37F': '#5ED6B2',
+    '#3AD6B4': '#5ED6B2',
+    '#D97757': '#FFA45E',
+    '#E89558': '#FFA45E',
+  };
+  const starColor = c => COLOR_UPGRADE[String(c || '').toUpperCase()] || c || '#7EA4FF';
 
   function ringHtml(pct, color, pressure) {
     const has = typeof pct === 'number' && Number.isFinite(pct);
     const val = has ? Math.max(0, Math.min(100, pct)) : 0;
-    return `<div class="ring-box" style="--card-accent:${esc(color)}"><svg viewBox="0 0 72 72"><circle class="ring-track" cx="36" cy="36" r="30"/><circle class="ring-arc" data-pressure="${esc(pressure)}" cx="36" cy="36" r="30" pathLength="100" style="stroke-dashoffset:${(100 - val).toFixed(1)};opacity:${has ? 1 : 0.15}"/></svg><span class="ring-center">${has ? Math.round(val) + '%' : '—'}</span></div>`;
+    return `<div class="ring-box" style="--card-accent:${esc(color)}"><svg viewBox="0 0 72 72"><circle class="ring-track" cx="36" cy="36" r="30"/><circle class="ring-arc" data-pressure="${esc(pressure)}" cx="36" cy="36" r="30" pathLength="100" style="stroke-dashoffset:${(100 - val).toFixed(1)};opacity:${has ? 1 : 0.16}"/></svg><span class="ring-center">${has ? Math.round(val) + '%' : '—'}</span></div>`;
   }
 
   async function poll() {
@@ -41,7 +48,7 @@
       const decEl = document.getElementById('widgetDecision');
       if (pending.length) {
         decEl.hidden = false;
-        decEl.innerHTML = `<p style="margin:0;font-size:12px;font-weight:600">${esc(pending[0].question)}</p>`;
+        decEl.innerHTML = `<p class="popover-decision-q">${esc(pending[0].question)}</p>`;
       } else {
         decEl.hidden = true;
       }
@@ -52,7 +59,7 @@
             const pct = Math.max(8, Math.min(100, Number(tk.progress) || 50));
             return `<div class="popover-task-row" style="--row-color:${esc(color)}"><i class="charge-bg" style="width:${pct}%"></i><span class="popover-task-title">${esc(tk.title)}</span><b class="popover-task-pct">${pct}%</b></div>`;
           }).join('')
-        : `<p class="empty-note" style="margin:0">${t('popoverNoTasks')}</p>`;
+        : `<p class="empty-note">${t('popoverNoTasks')}</p>`;
 
       const r = data.routing || {};
       document.getElementById('widgetRoute').textContent = lang === 'zh' ? r.summary_zh : r.summary_en;

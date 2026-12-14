@@ -411,6 +411,32 @@
         c.fillStyle = vig;
         c.fillRect(0, 0, w, h);
 
+        // A distant planetary limb and a solitary receiving station, cached with the sky.
+        c.save();
+        c.translate(w * 0.79, h * 0.84);
+        const limb = w * 4.8;
+        const air = c.createRadialGradient(0, limb, limb, 0, limb, limb + h * 0.24);
+        air.addColorStop(0, 'rgba(208,220,238,0.42)');
+        air.addColorStop(0.012, 'rgba(178,201,226,0.19)');
+        air.addColorStop(0.25, 'rgba(160,185,214,0.055)');
+        air.addColorStop(1, 'rgba(160,185,214,0)');
+        c.fillStyle = air;
+        c.fillRect(-w, -h * 0.25, w * 2, h * 0.5);
+        c.fillStyle = '#05070b';
+        c.beginPath();
+        c.arc(0, limb, limb, Math.PI, 2 * Math.PI);
+        c.fill();
+        const dishScale = Math.min(1.4, h / 600);
+        c.scale(dishScale, dishScale);
+        c.fill(new Path2D('M-9 2 L-3 -12 H3 L9 2 Z'));
+        c.translate(0, -19);
+        c.rotate(-0.52);
+        c.strokeStyle = '#04060a';
+        c.lineWidth = 1;
+        c.stroke(new Path2D('M-15 0 L0 -14 L15 0 M0 -14 V0'));
+        c.fill(new Path2D('M-19 -4 Q0 23 19 -4 Q0 1 -19 -4 M-2 -15 h4 v3 h-4 Z'));
+        c.restore();
+
         backdropCache.canvas = off;
         backdropCache.w = w;
         backdropCache.h = h;

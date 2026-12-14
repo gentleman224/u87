@@ -1,4 +1,4 @@
-"""Zero-dependency HTTP server for the TriBody Web App, 3D Orbital HUD, and LAN supervision."""
+"""Zero-dependency HTTP server for the 3BP Web App, 3D Orbital HUD, and LAN supervision."""
 
 from __future__ import annotations
 
@@ -426,7 +426,7 @@ def run_server(
     server = ThreadingHTTPServer((host, port), make_handler(app))
     mode_tag = "DEMO" if demo_mode else "LIVE"
     lan_note = " · LAN READ-ONLY" if (host in ("0.0.0.0", "::") and read_only_lan) else (" · LAN" if host in ("0.0.0.0", "::") else "")
-    print(f"TriBody Cockpit [{mode_tag}{lan_note}] listening on http://{host}:{port}")
+    print(f"3BP Cockpit [{mode_tag}{lan_note}] listening on http://{host}:{port}")
     print(f"  Full Cockpit : http://127.0.0.1:{port}/")
     print(f"  3D Orbit HUD : http://127.0.0.1:{port}/orbit")
     print(f"  Mini Widget  : http://127.0.0.1:{port}/widget")
@@ -438,7 +438,7 @@ def run_server(
         app.configure()
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nShutting down TriBody Cockpit.")
+        print("\nShutting down 3BP Cockpit.")
     finally:
         app.close()
         server.server_close()

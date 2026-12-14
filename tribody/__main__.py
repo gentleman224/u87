@@ -1,4 +1,4 @@
-"""Command-line interface for TriBody Agents."""
+"""Command-line interface for 3BP."""
 
 from __future__ import annotations
 
@@ -49,8 +49,8 @@ def _configure(args: argparse.Namespace) -> int:
         return 1
 
     tips = [
-        "With the rules installed, give Gemini 4 Neon complex tasks in Antigravity for automatic TriBody routing.",
-        "Ask Neo explicitly: Use TriBody multi-agent collaboration.",
+        "With the rules installed, give Gemini 4 Neon complex tasks in Antigravity for automatic 3BP routing.",
+        "Ask Neo explicitly: Use 3BP multi-agent collaboration.",
         "Name the stage for Claude Opus review upfront or use --priority critical.",
     ]
     if args.json:
@@ -66,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     _configure_console_utf8()
     parser = argparse.ArgumentParser(
         prog="tribody",
-        description="TriBody Agents: Three-body multi-agent orchestration cockpit & 3D orbital telemetry CLI.",
+        description="3BP: Three-body multi-agent orchestration cockpit & 3D orbital telemetry CLI.",
     )
     parser.add_argument("--data-dir", default=None, help="Workspace data directory (default: $TRIBODY_HOME or ./data)")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -80,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     configure.add_argument("--enable-antigravity", action="store_true")
     configure.add_argument("--json", action="store_true")
 
-    p_init = sub.add_parser("init", help="Initialize an empty TriBody workspace")
+    p_init = sub.add_parser("init", help="Initialize an empty 3BP workspace")
     p_init.set_defaults(cmd="init")
 
     p_serve = sub.add_parser("serve", help="Start the local Cockpit & 3D Orbital Web App server")

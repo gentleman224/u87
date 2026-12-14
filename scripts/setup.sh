@@ -16,5 +16,5 @@ fi
 
 cd "$ROOT"
 "$PYTHON_BIN" -m tribody init
-echo "TriBody workspace initialized in ${TRIBODY_HOME:-$ROOT/data}."
+echo "3BP workspace initialized in ${TRIBODY_HOME:-$ROOT/data}."
 echo "Run 'bash scripts/start.sh --demo' for instant 3D preview, or 'bash scripts/start.sh' for live mode."

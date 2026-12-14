@@ -77,7 +77,7 @@ def build_demo_snapshot(config: dict[str, Any], now_ts: float | None = None, lan
         {
             "task_id": "DEMO-01",
             "title": "为 3D 星盘补齐活跃 Session 环绕卫星" if is_zh else "Build interactive 3D session satellites for orbital stage",
-            "project": "三体视觉界面" if is_zh else "TriBody UI",
+            "project": "3BP 星盘" if is_zh else "3BP UI",
             "owner": "executor",
             "track": "track2",
             "status": "in_progress",
@@ -141,7 +141,7 @@ def build_demo_snapshot(config: dict[str, Any], now_ts: float | None = None, lan
             "options": (
                 [
                     "全屏 3D 星盘 + 右侧实时额度环（/orbit）",
-                    "大页面三体监工台 + 任务队列（/）",
+                    "大页面 3BP + 任务队列（/）",
                     "紧凑悬浮小窗（/widget）",
                 ]
                 if is_zh

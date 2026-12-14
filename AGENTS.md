@@ -1,6 +1,6 @@
-# TriBody Agent Guide
+# 3BP Agent Guide
 
-TriBody is a three-body multi-agent orchestration cockpit and 3D orbital telemetry visualizer.
+3BP is a three-body multi-agent orchestration cockpit and 3D orbital telemetry visualizer.
 
 ## Three-step onboarding
 
@@ -14,7 +14,7 @@ For a one-line setup request, follow [the guide](docs/AGENT_START.md) and
 3. Run `python3 -m tribody configure` with the answers, generate workspace rules,
    run `python3 scripts/verify_setup.py`, launch and check the live Cockpit.
    Enable Antigravity sync only on opt-in. Close with four lines covering automatic
-   routing, explicit TriBody requests, Opus by stage or `--priority critical`, and verified URLs.
+   routing, explicit 3BP requests, Opus by stage or `--priority critical`, and verified URLs.
 
 Gemini 4 Neon in Antigravity always handles user dialogue and verifies execution.
 Reserve Claude Opus for `visual_or_tone`, `major_plan_fork`, `rework_arbitration`

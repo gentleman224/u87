@@ -37,7 +37,7 @@ try {
     }
     & $PyExe @PyPrefix -m tribody init
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    Write-Host "TriBody Agents workspace initialized."
+    Write-Host "3BP workspace initialized."
     Write-Host "Run scripts\start-demo.cmd to preview or scripts\start.cmd to start."
 } finally {
     Pop-Location

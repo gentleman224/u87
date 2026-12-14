@@ -14,7 +14,7 @@
 
 ## Dispatch by routing.executor_profile
 
-Automatically route complex requests through TriBody, including explicit requests
+Automatically route complex requests through 3BP, including explicit requests
 to Neo for multi-agent collaboration. Read `python3 -m tribody status --json`.
 
 - **Sol (6.2 micro-brief)** — one axis per <=2KB brief, `high` effort. Start a fresh thread at 4 rounds or 1.5 MB of rollout, whichever comes first.

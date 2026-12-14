@@ -1,11 +1,11 @@
 {
-  "name": "TriBody 三体 Agent 监工台",
-  "short_name": "三体监工台",
-  "description": "免系统权限的三体多 Agent 协同网页监工台与 3D 星盘视觉系统。",
+  "name": "3BP",
+  "short_name": "3BP",
+  "description": "观察 Gemini、Codex 和 Claude 的任务、额度与交接。",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#041017",
-  "theme_color": "#041017",
+  "background_color": "#05070b",
+  "theme_color": "#05070b",
   "icons": [
     {
       "src": "/icon-512.png",

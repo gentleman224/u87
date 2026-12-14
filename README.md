@@ -1,14 +1,14 @@
-# u87
+# 3BP
 
 **让 Antigravity 和 Codex 在同一个项目里协作。** 在本地工作台查看任务交给了谁、执行结果是否通过验证，以及 Antigravity 还剩多少额度。
 
-u87 基于 [AFangTeam/TriBody-Agents](https://github.com/AFangTeam/TriBody-Agents) 独立开发。当前沿用上游的调度流程，接下来要让每个项目都能自己决定谁负责规划、实现和复核。
+3BP 基于 [AFangTeam/TriBody-Agents](https://github.com/AFangTeam/TriBody-Agents) 独立开发。当前沿用上游的调度流程，接下来要让每个项目都能自己决定谁负责规划、实现和复核。
 
 [快速启动](#快速启动) · [分工示例](#分工示例) · [开发计划](#开发计划) · [上游中文指南](README.zh-CN.md)
 
-![TriBody 工作台展示额度、任务与交接记录，截图使用演示数据](assets/screenshots/cockpit-dark.png)
+![3BP 夜观台展示额度、任务与交接记录，截图使用演示数据](assets/screenshots/3bp.png)
 
-*上游界面截图，使用演示数据。*
+*夜观台演示画面。三颗恒星分别对应 Gemini、Codex 和 Claude，点击恒星可检查任务和额度。*
 
 ## 现在可以做什么
 
@@ -21,7 +21,7 @@ u87 基于 [AFangTeam/TriBody-Agents](https://github.com/AFangTeam/TriBody-Agent
 
 假设要给现有项目加一个数据看板。你可能希望 Antigravity 先做页面布局，Codex 同时实现数据接口，最后两边按同一份接口约定检查结果。换到另一个项目，你可能只想让 Codex 审查代码。
 
-下面是 u87 **计划支持**的分工方式，当前版本还不能在面板里直接切换。
+下面是 3BP **计划支持**的分工方式，当前版本还不能在面板里直接切换。
 
 | 工作 | 实现方 | 复核重点 |
 | --- | --- | --- |
@@ -68,6 +68,8 @@ python -m tribody dispatch --exec codex "检查数据看板的空状态并列出
 
 ## 开发计划
 
+[前端交接与接口约定](docs/FRONTEND_HANDOFF.md) · 下一阶段在 `dev/custom-routing` 开发。策略面板中的分工与互审规则目前只保存为浏览器草稿。
+
 1. **按任务分工**。为项目设置默认负责人，按任务类型覆盖，并在派发前展示匹配的规则。
 2. **双向派发**。让 Codex 和 Antigravity 都能担任协调方，明确各自可写的文件范围，避免并行覆盖。
 3. **交叉复核**。把测试结果、修改范围和待确认问题交给另一方，限制自动返工次数。
@@ -75,6 +77,6 @@ python -m tribody dispatch --exec codex "检查数据看板的空状态并列出
 
 ## 来源与许可
 
-感谢 [AFangTeam](https://github.com/AFangTeam/TriBody-Agents) 发布 TriBody-Agents。u87 保留原始提交历史和 [MIT 许可证](LICENSE)。仓库中的 TriBody 名称、界面和部分说明沿用上游版本。
+感谢 [AFangTeam](https://github.com/AFangTeam/TriBody-Agents) 发布 TriBody-Agents。3BP 保留原始提交历史和 [MIT 许可证](LICENSE)。上游指南与历史设计文档保留原名。为兼容已有安装，命令仍使用 `python -m tribody`。
 
 [上游英文指南](README.en.md) · [架构说明](docs/ARCHITECTURE.md) · [数据采集说明](docs/TELEMETRY_API.md)

@@ -42,7 +42,7 @@ EXECUTOR_PROFILES = {
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "schema_version": 1,
-    "project_name": "TriBody 三体 Agent 监工台",
+    "project_name": "3BP",
     "default_language": "zh",
     "default_theme": "dark",
     "server": {

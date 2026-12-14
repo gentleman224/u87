@@ -1,6 +1,8 @@
-# u87 · 夜观 Night Observatory v2 前端交接
+# 3BP · 夜观 Night Observatory v2 前端交接
 
-开发分支 `draft/v2-night-observatory`，起点 `aabb3e2`。本轮完成浏览器端收尾，未修改调度器或服务端存储。视觉依据见 [夜观蓝图](V2_NIGHT_OBSERVATORY_BLUEPRINT.md)。[草稿交接](V2_DRAFT_HANDOFF_FOR_GPT.md) 是动工前的记录，其中样式和小窗两项已完成。
+产品名统一为 3BP。保留 Python 模块名、环境变量、本地存储键与 API 请求头，现有安装无需迁移。下一阶段从 `dev/custom-routing` 开始，先用模拟派发验证项目策略和互审规则。建议由 Gemini 与 Codex 分担规划、实现和复核，Claude 仅按需参与审美评审。
+
+原开发分支 `draft/v2-night-observatory`，起点 `aabb3e2`。本轮完成浏览器端收尾，未修改调度器或服务端存储。视觉依据见 [夜观蓝图](V2_NIGHT_OBSERVATORY_BLUEPRINT.md)。[草稿交接](V2_DRAFT_HANDOFF_FOR_GPT.md) 是动工前的记录，其中样式和小窗两项已完成。
 
 ## 1. 查看与复验
 

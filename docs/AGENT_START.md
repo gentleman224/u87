@@ -1,4 +1,4 @@
-# Set up TriBody in three steps
+# Set up 3BP in three steps
 
 Gemini 4 Neon (Neo) in Antigravity is always the user-facing Hub. It owns intent,
 boundaries, aesthetic choices and acceptance. Sol or Astra executes. Reserve Claude
@@ -45,7 +45,7 @@ Keep demo readings separate. Report any missing integration.
 
 Close in four short lines in the user's language:
 
-1. Give Gemini 4 Neon complex work in Antigravity for automatic, quota-aware TriBody routing.
-2. To request it explicitly, tell Neo “Use TriBody multi-agent collaboration.”
+1. Give Gemini 4 Neon complex work in Antigravity for automatic, quota-aware 3BP routing.
+2. To request it explicitly, tell Neo “Use 3BP multi-agent collaboration.”
 3. Name the stage for Claude Opus upfront or use `--priority critical`.
 4. Give the selected profile, verification result and only the URLs checked.

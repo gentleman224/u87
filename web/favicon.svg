@@ -1,6 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <!-- TriBody mark: the Chenciner–Montgomery figure-8, the one stable choreography
-       three equal bodies can share. Three dots, three hues, one path. -->
+  <!-- 3BP · Chenciner–Montgomery figure eight. Three dots, three hues, one path. -->
   <defs>
     <radialGradient id="sky" cx="50%" cy="38%" r="70%">
       <stop offset="0%" stop-color="#0d1320"/>
@@ -20,14 +19,14 @@
     </radialGradient>
   </defs>
   <rect width="64" height="64" rx="15" fill="url(#sky)"/>
-  <g transform="rotate(-22 32 32)">
+  <g transform="translate(32 32) rotate(-34) scale(1.22) translate(-32 -32)">
     <path d="M53 32L52.76 33.81L52.08 35.49L51.01 36.92L49.67 38.04L48.15 38.82L46.55 39.27L44.94 39.42L43.38 39.32L41.9 39L40.51 38.52L39.21 37.9L38 37.2L36.87 36.42L35.81 35.58L34.81 34.72L33.85 33.82L32.92 32.92L32 32L31.08 31.08L30.15 30.18L29.19 29.28L28.19 28.42L27.13 27.58L26 26.8L24.79 26.1L23.49 25.48L22.1 25L20.62 24.68L19.06 24.58L17.45 24.73L15.85 25.18L14.33 25.96L12.99 27.08L11.92 28.51L11.24 30.19L11 32L11.24 33.81L11.92 35.49L12.99 36.92L14.33 38.04L15.85 38.82L17.45 39.27L19.06 39.42L20.62 39.32L22.1 39L23.49 38.52L24.79 37.9L26 37.2L27.13 36.42L28.19 35.58L29.19 34.72L30.15 33.82L31.08 32.92L32 32L32.92 31.08L33.85 30.18L34.81 29.28L35.81 28.42L36.87 27.58L38 26.8L39.21 26.1L40.51 25.48L41.9 25L43.38 24.68L44.94 24.58L46.55 24.73L48.15 25.18L49.67 25.96L51.01 27.08L52.08 28.51L52.76 30.19Z"
-          stroke="#e9edf5" stroke-opacity="0.32" stroke-width="1.25" stroke-linejoin="round"/>
+          stroke="#e9edf5" stroke-opacity="0.7" stroke-width="1.8" stroke-linejoin="round"/>
     <circle cx="15.85" cy="25.18" r="7.5" fill="url(#hub)"/>
     <circle cx="15.85" cy="25.18" r="3.3" fill="#eef3ff"/>
     <circle cx="32" cy="32" r="6.8" fill="url(#adv)"/>
     <circle cx="32" cy="32" r="2.9" fill="#fff4e8"/>
     <circle cx="48.15" cy="38.82" r="6.2" fill="url(#exe)"/>
-    <circle cx="48.15" cy="38.82" r="2.5" fill="#ecfff8"/>
+    <circle cx="48.15" cy="38.82" r="3.3" fill="#ecfff8"/>
   </g>
 </svg>

@@ -52,8 +52,7 @@ body[data-scrolled="1"] .topbar { background:color-mix(in srgb,var(--bg) 90%,tra
 .brand-group { color:var(--ink-1); white-space:nowrap; gap:8px }
 .brand-group:hover { background:none }
 .wordmark { gap:7px }
-.wordmark-glyph { font:600 19px "Noto Serif SC",SimSun,serif }
-.wordmark-latin { font:23px/1 var(--display) }
+.wordmark-latin { font:600 22px/1 var(--ui); letter-spacing:-.045em }
 .wordmark small { font-size:11px; margin-left:3px }
 .tabs { position:absolute; left:50%; transform:translateX(-50%) }
 .tabs button { padding-inline:14px }
@@ -306,7 +305,7 @@ label { display:block; font-size:13px; color:var(--ink-2); margin-top:9px }
   .quota-ring-layout .ring-center { font-size:24px }
 }
 @media (max-width:1050px) {
-  .cockpit :is(.menubar-pill,.icon-cluster,.lang-switch,.wordmark-latin) { display:none }
+  .cockpit :is(.menubar-pill,.icon-cluster,.lang-switch) { display:none }
   .cockpit .top-actions { margin-left:auto }
   .cockpit-grid,.strategy-grid,.charts-grid { grid-template-columns:1fr; column-gap:0 }
   .cockpit-side { border-top:1px solid var(--line) }
@@ -321,7 +320,6 @@ label { display:block; font-size:13px; color:var(--ink-2); margin-top:9px }
   :root { --gutter:16px }
   .topbar-inner { gap:6px; padding:0 12px }
   .brand-group { gap:4px }
-  .wordmark-latin,.orbit-standalone .wordmark-glyph + span { display:none }
   .status-pill,.topbar .demo-toggle,.topbar .primary,.topbar .kbd-btn { padding-inline:6px; font-size:11px }
   .topbar .primary { padding-block:8px }
   .cockpit[data-scrolled="1"] .topbar { backdrop-filter:none; background:var(--bg) }

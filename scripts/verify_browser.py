@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real-browser end-to-end verification for TriBody Agents (macOS / Linux / Windows)."""
+"""Real-browser end-to-end verification for 3BP (macOS / Linux / Windows)."""
 
 from __future__ import annotations
 
@@ -139,7 +139,10 @@ def main() -> int:
 
                         page.goto(f"{base}/", wait_until="networkidle")
                         page.wait_for_timeout(900)
-                        assert "三体" in page.locator(".wordmark").inner_text(), "Default UI should be Simplified Chinese"
+                        assert page.title().startswith("3BP")
+                        assert page.locator(".wordmark-latin").inner_text() == "3BP"
+                        assert page.request.get(f"{base}/manifest.webmanifest").json()["short_name"] == "3BP"
+                        assert "夜观台" in page.locator(".wordmark").inner_text(), "Default UI should be Simplified Chinese"
 
                         # Verify 3 quota rings + non-blank 3D canvas
                         rings = page.locator("#quotaGrid .quota-card").count()
@@ -209,7 +212,7 @@ def main() -> int:
 
                         page.click('[data-set-lang="en"]')
                         page.wait_for_timeout(250)
-                        assert "Three-Body Agent Cockpit" in page.locator(".wordmark").inner_text()
+                        assert "Night Observatory" in page.locator(".wordmark").inner_text()
                         checks["bilingual_en_switch"] = True
 
                         page.click('[data-tab="usage"]')
@@ -270,6 +273,7 @@ def main() -> int:
                         widget_page.on("pageerror", lambda e: errors.append(f"widget pageerror: {e}"))
                         widget_page.goto(f"{base}/widget", wait_until="networkidle")
                         widget_page.wait_for_timeout(500)
+                        assert widget_page.title().startswith("3BP")
                         assert widget_page.locator("#widgetRings .popover-ring-item").count() == 3
                         checks["standalone_widget_hud"] = True
 
@@ -279,6 +283,8 @@ def main() -> int:
                         m_page.on("pageerror", lambda e: errors.append(f"mobile pageerror: {e}"))
                         m_page.goto(f"{base}/orbit?lang=en", wait_until="networkidle")
                         m_page.wait_for_timeout(600)
+                        assert m_page.locator(".wordmark-latin").is_visible()
+                        assert m_page.title().startswith("3BP")
                         assert m_page.locator("#orbitFull canvas").is_visible()
                         checks["narrow_viewport_orbit"] = True
 

@@ -1,4 +1,4 @@
-/* TriBody Division Strategy, Mutual Review & Quota Guardrails Studio (v2)
+/* 3BP Division Strategy, Mutual Review & Quota Guardrails Studio (v2)
  *
  * Lets users customize how Gemini (Hub), Codex (Executor), and Claude (Advisor)
  * divide tasks, cross-review deliverables, and enforce quota circuit breakers.
@@ -18,7 +18,7 @@
 
   const PRESETS = {
     balanced_three_body: {
-      title_zh: '三体均衡 · 经典三轨',
+      title_zh: '均衡分工 · 经典三轨',
       title_en: 'Balanced Three-Body',
       desc_zh: 'Gemini 统筹与验收，Codex 主力工程交付，Claude 把关审美与架构分叉。',
       desc_en: 'Gemini coordinates & verifies, Codex executes engineering, Claude guards visual & plan gates.',
@@ -65,7 +65,7 @@
     quota_conservation: {
       title_zh: '省额护航 · 稳态节能',
       title_en: 'Quota Conservation',
-      desc_zh: '高额度保护阈值，严格压缩上下文与稀缺顾问调用次数，延长三体连续作战续航。',
+      desc_zh: '高额度保护阈值，严格压缩上下文与稀缺顾问调用次数，延长可用时间。',
       desc_en: 'Strict threshold guardrails and tighter advisor gate cap to maximize multi-day runway.',
       weights: { hub: 4.2, executor: 3.4, advisor: 2.0 },
       matrix: {

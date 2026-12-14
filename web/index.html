@@ -3,17 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="description" content="TriBody Three-Body Celestial Observatory — Multi-AI orchestration cockpit for Gemini, Claude, and Codex with gravitational N-body visualization, division strategies, mutual review, and quota guardrails.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="三体监工台">
-  <meta name="theme-color" content="#041017">
-  <title>TriBody — 三体 Agent 监工台</title>
+  <meta name="apple-mobile-web-app-title" content="三体天文台">
+  <meta name="theme-color" content="#06080e">
+  <title>TriBody — 三体多智能体引力天文台</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon-512.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
   <script src="/i18n.js" defer></script>
+  <script src="/api-client.js" defer></script>
+  <script src="/physics.js" defer></script>
   <script src="/orbit.js" defer></script>
+  <script src="/strategy.js" defer></script>
   <script src="/cockpit.js" defer></script>
 </head>
 <body>
@@ -22,8 +29,8 @@
       <div class="brand-group">
         <img src="/favicon.svg" alt="TriBody icon" class="brand-icon">
         <div class="wordmark">
-          <span data-i18n="brand">TriBody</span>
-          <small data-i18n="brandSub">Three-Body Agent Cockpit</small>
+          <span data-i18n="brand">TriBody 三体</span>
+          <small data-i18n="brandSub">多 Agent 协同监工台</small>
         </div>
         <span id="statusPill" class="status-pill" data-mode="live">
           <i class="status-dot"></i>
@@ -71,27 +78,30 @@
     </div>
   </header>
 
-  <div class="shell">
-    <nav class="tabs" aria-label="Views">
-      <button type="button" data-tab="overview" aria-pressed="true" data-i18n="tabOverview">Cockpit</button>
-      <button type="button" data-tab="usage" aria-pressed="false" data-i18n="tabUsage">Usage</button>
-      <button type="button" data-tab="setup" aria-pressed="false" data-i18n="tabSetup">Setup &amp; Rules</button>
-    </nav>
-
-    <!-- OVERVIEW / COCKPIT TAB (Supervision-first, zero direct-chat clutter) -->
-    <section id="tab-overview">
-      <header class="hero-header">
-        <div>
-          <p class="hero-kicker" data-i18n="heroKicker">THREE-BODY MULTI-AGENT ORCHESTRATION</p>
-          <h1 data-i18n="heroTitle">See every handoff. Guard every token.</h1>
-        </div>
-        <span class="hero-meta" data-i18n="heroMeta">Quota · Dispatch · 3D Orbit</span>
-      </header>
+  <main class="shell">
+    <div class="nav-strip">
+      <nav class="tabs" aria-label="Views">
+        <button type="button" data-tab="overview" aria-pressed="true" data-i18n="tabOverview">Cockpit</button>
+        <button type="button" data-tab="strategy" aria-pressed="false" data-i18n="tabStrategy">Strategy</button>
+        <button type="button" data-tab="usage" aria-pressed="false" data-i18n="tabUsage">Usage</button>
+        <button type="button" data-tab="setup" aria-pressed="false" data-i18n="tabSetup">Setup &amp; Rules</button>
+      </nav>
 
       <div id="routingBanner" class="routing-banner">
         <span id="routingText"></span>
         <span id="routingTier" class="routing-badge"></span>
       </div>
+    </div>
+
+    <!-- OVERVIEW / OBSERVATORY TAB -->
+    <section id="tab-overview">
+      <header class="observatory-intro">
+        <div>
+          <p class="hero-kicker" data-i18n="heroKicker">THREE-BODY CELESTIAL OBSERVATORY</p>
+          <h1 data-i18n="heroTitle">Gravitational orchestration across three intelligences.</h1>
+        </div>
+        <span class="hero-meta" data-i18n="heroMeta">Chaos · Division · Mutual Review · Quota</span>
+      </header>
 
       <div id="agySync" class="agy-sync" hidden>
         <strong>Antigravity</strong>
@@ -99,10 +109,13 @@
         <button id="agyToggle" type="button" aria-describedby="agyStatus" hidden></button>
       </div>
 
-      <section id="quotaGrid" class="quota-grid" aria-label="Quotas"></section>
-
+      <!-- Spatial-First Hero: Real-Time 3D Three-Body Gravitational Observatory -->
       <div id="orbitMount"></div>
 
+      <!-- Three-Body Stellar Telemetry Strip -->
+      <section id="quotaGrid" class="quota-grid" aria-label="Quotas"></section>
+
+      <!-- Operational Collaboration Workspace -->
       <div class="cockpit-grid">
         <div>
           <section class="panel">
@@ -143,6 +156,11 @@
           </section>
         </aside>
       </div>
+    </section>
+
+    <!-- STRATEGY & MUTUAL REVIEW STUDIO TAB -->
+    <section id="tab-strategy" hidden>
+      <div id="strategyMount"></div>
     </section>
 
     <!-- USAGE ANALYTICS TAB -->
@@ -191,7 +209,7 @@
         <p class="empty-note" data-i18n="pwaLead"></p>
       </div>
     </section>
-  </div>
+  </main>
 
   <!-- New Task Modal -->
   <dialog id="newTaskDialog">
@@ -298,8 +316,8 @@
   <!-- Shortcuts Help (?) -->
   <dialog id="helpDialog">
     <h2 data-i18n="shortcutsTitle">Keyboard Shortcuts</h2>
-    <p class="empty-note"><code>1 / 2 / 3</code> Tabs · <code>M</code> Menu-Bar HUD · <code data-i18n="btnCmd">Ctrl+K</code> Command Palette</p>
-    <p class="empty-note"><code>R</code> Refresh · <code>D</code> Demo Mode · <code>T</code> Theme · <code>N</code> New Task · <code>/</code> Filter</p>
+    <p class="empty-note"><code>1 / 2 / 3 / 4</code> Tabs · <code>M</code> Menu-Bar HUD · <code data-i18n="btnCmd">Ctrl+K</code> Command Palette</p>
+    <p class="empty-note"><code>R</code> Refresh · <code>D</code> Demo Mode · <code>T</code> Theme · <code>N</code> New Task · <code>P</code> Perturb Gravity · <code>/</code> Filter</p>
     <div class="dialog-actions">
       <button type="button" data-close-modal data-i18n="btnClose">Close</button>
     </div>

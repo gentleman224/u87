@@ -1,47 +1,155 @@
-/* TriBody 3D Optical-Volume Orbital Visualizer
- * Renders three customizable planetary agents, pulsing activity rings,
- * Bezier light-stream handoffs, and 3D orbiting session satellites.
+/* TriBody Celestial Observatory — 3D Three-Body Gravitational Visualizer
  *
- * Performance architecture:
- * - Zero per-segment ctx.clip('evenodd'): uses a 4-bucket painter's algorithm
- *   interleaved around the 3 depth-sorted spheres with analytic ray-circle
- *   edge clipping and batched Canvas 2D strokes.
- * - Pre-baked sphere textures and radial glow sprites.
- * - Adaptive power-saving frame pacing (60fps dragging, 20-30fps focused,
- *   1-4fps unfocused, 0fps when hidden / offscreen / collapsed) using setTimeout
- *   between throttled frames so Chromium avoids 120Hz VSync wakeups.
- * - Cached DOM measurements & transform-only positioning to eliminate layout thrashing.
+ * Renders an authentic cosmic three-body gravitational system on HTML5 Canvas 2D:
+ * - Real-time 3D RK4 N-body dynamics (TriBodyPhysics) with Chaotic Era,
+ *   Figure-8 Stable Resonance, and Syzygy Mutual-Review Alignment regimes
+ * - Real-time 3D curved spacetime gravitational well with dynamic ripples
+ * - Multi-layer parallax starfield & painterly deep-space nebula backdrop
+ * - Procedural luminous stellar photospheres, volumetric coronas, optical flares,
+ *   and close-approach gravitational lensing shimmer
+ * - Kinetic perspective-scaled 3D orbital ribbon trails
+ * - Keplerian session satellite moons with luminous tails
+ * - Dynamic Roche-lobe tidal plasma bridges between moving stars
+ * - Full interactive 3D orbit camera, scroll zoom, star inspection & gravity perturbation
  */
 (() => {
   'use strict';
 
   const DEFAULT_MODELS = {
-    hub: { id: 'hub', name: 'Hub', provider: 'Gemini', role_en: 'Coordinate & Verify', role_zh: '中枢调度与验收', color: '#3B82F6', accent: '#7C3AED', radius: 0.59, at: [0, -0.20, 0] },
-    executor: { id: 'executor', name: 'Executor', provider: 'Codex', role_en: 'Execute & Deliver', role_zh: '主力执行与交付', color: '#10A37F', accent: '#34D399', radius: 0.31, at: [0, -0.20, -1.35] },
-    advisor: { id: 'advisor', name: 'Advisor', provider: 'Claude', role_en: 'Consult on Gates', role_zh: '关键关口顾问', color: '#D97757', accent: '#FFB547', radius: 0.34, at: [0, 1.24, -0.10] },
+    hub: {
+      id: 'hub',
+      name: 'Hub',
+      provider: 'Gemini',
+      role_en: 'Coordinate & Verify',
+      role_zh: '中枢调度与验收',
+      color: '#68A8FF',
+      accent: '#B8DCFF',
+      radius: 0.34,
+    },
+    executor: {
+      id: 'executor',
+      name: 'Executor',
+      provider: 'Codex',
+      role_en: 'Execute & Deliver',
+      role_zh: '主力执行与交付',
+      color: '#3AD6B4',
+      accent: '#A5F7E3',
+      radius: 0.28,
+    },
+    advisor: {
+      id: 'advisor',
+      name: 'Advisor',
+      provider: 'Claude',
+      role_en: 'Consult on Gates',
+      role_zh: '关键关口顾问',
+      color: '#E89558',
+      accent: '#FAD4A6',
+      radius: 0.30,
+    },
+  };
+
+  // Normalize older default flat colors to richer celestial stellar spectra while respecting custom user colors
+  const STELLAR_COLOR_UPGRADE = {
+    '#3B82F6': { color: '#68A8FF', accent: '#B8DCFF' },
+    '#10A37F': { color: '#3AD6B4', accent: '#A5F7E3' },
+    '#D97757': { color: '#E89558', accent: '#FAD4A6' },
   };
 
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const bezier = (a, c, b) => t => {
+
+  function parseHex(hex) {
+    const clean = String(hex || '#68A8FF').replace('#', '');
+    const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean.padEnd(6, '8');
+    return [
+      parseInt(full.slice(0, 2), 16) || 104,
+      parseInt(full.slice(2, 4), 16) || 168,
+      parseInt(full.slice(4, 6), 16) || 255,
+    ];
+  }
+
+  function rgba(rgb, a) {
+    return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
+  }
+
+  // Deterministic PRNG for starfield and photosphere granulation
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function createStarfield() {
+    const rand = mulberry32(421987);
+    const spectral = [
+      [196, 222, 255], // O/B blue-white
+      [234, 240, 252], // A white
+      [252, 246, 232], // F/G warm white
+      [255, 226, 184], // K pale amber
+      [246, 198, 152], // M soft copper
+    ];
+    const stars = [];
+    for (let i = 0; i < 240; i++) {
+      // Distribute across a celestial sphere
+      const u = rand() * 2 - 1;
+      const theta = rand() * Math.PI * 2;
+      const r = 11 + rand() * 14;
+      const s = Math.sqrt(Math.max(0, 1 - u * u));
+      const col = spectral[Math.floor(rand() * spectral.length)];
+      const mag = rand();
+      stars.push({
+        x: r * s * Math.cos(theta),
+        y: r * u,
+        z: r * s * Math.sin(theta),
+        size: mag > 0.94 ? 1.85 : mag > 0.72 ? 1.15 : 0.72,
+        alpha: 0.22 + mag * 0.65,
+        twinkleSpeed: 0.6 + rand() * 2.2,
+        twinklePhase: rand() * Math.PI * 2,
+        color: col,
+      });
+    }
+    return stars;
+  }
+
+  function bezier3(a, c, b, t) {
     const u = 1 - t;
-    return a.map((v, i) => u * u * v + 2 * u * t * c[i] + t * t * b[i]);
-  };
+    return [
+      u * u * a[0] + 2 * u * t * c[0] + t * t * b[0],
+      u * u * a[1] + 2 * u * t * c[1] + t * t * b[1],
+      u * u * a[2] + 2 * u * t * c[2] + t * t * b[2],
+    ];
+  }
 
   window.TriBodyOrbit = {
     mount(root, options = {}) {
       const i18n = window.TriBodyI18n;
       const t = k => i18n.t(k);
       const models = structuredClone(DEFAULT_MODELS);
+      const physics = window.TriBodyPhysics
+        ? window.TriBodyPhysics.createEngine(options.regime || 'chaos')
+        : null;
+      const stars = createStarfield();
 
       root.classList.add('orbit-view');
       root.innerHTML = `
-        <header>
-          <span class="orbit-wordmark" data-i18n="orbitTitle"></span>
+        <header class="orbit-header">
+          <div class="orbit-header-left">
+            <span class="orbit-wordmark" data-i18n="orbitTitle"></span>
+            <span class="orbit-era-pill" data-era="chaotic">
+              <i class="era-dot"></i>
+              <span class="orbit-era-text"></span>
+              <span class="orbit-era-metric"></span>
+            </span>
+          </div>
           <span class="orbit-sync" role="status"></span>
         </header>
         <div class="orbit-stage">
           <span class="orbit-demo-badge" hidden>DEMO</span>
-          <canvas tabindex="0"></canvas>
+          <canvas tabindex="0" aria-label="Three-Body Gravitational Observatory"></canvas>
           <div class="orbit-nodes"></div>
           <div class="orbit-route-labels" aria-hidden="true">
             <span data-route="dispatch" data-i18n="routeDispatch"></span>
@@ -49,8 +157,15 @@
             <span data-route="consult" data-i18n="routeConsult"></span>
           </div>
           <div class="orbit-toolbar">
+            <div class="orbit-regime-group" role="group" aria-label="Orbital Regime">
+              <button type="button" data-regime="chaos" aria-pressed="true" data-i18n="regimeChaos"></button>
+              <button type="button" data-regime="stable" aria-pressed="false" data-i18n="regimeStable"></button>
+              <button type="button" data-regime="syzygy" aria-pressed="false" data-i18n="regimeSyzygy"></button>
+            </div>
             <p class="orbit-hint" data-i18n="orbitHint"></p>
             <div class="orbit-tools">
+              <button type="button" data-action="well" aria-pressed="true" data-i18n="orbitWell"></button>
+              <button type="button" data-action="perturb" data-i18n="orbitPerturb"></button>
               <button type="button" data-action="reset" data-i18n="orbitReset"></button>
               <button type="button" data-action="in" aria-label="Zoom in">+</button>
               <button type="button" data-action="out" aria-label="Zoom out">−</button>
@@ -77,6 +192,9 @@
       const nodesLayer = $('.orbit-nodes');
       const card = $('.orbit-card');
       const syncEl = $('.orbit-sync');
+      const eraPill = $('.orbit-era-pill');
+      const eraText = $('.orbit-era-text');
+      const eraMetric = $('.orbit-era-metric');
       const demoBadge = $('.orbit-demo-badge');
       const stage = $('.orbit-stage');
       const routeEls = {
@@ -87,12 +205,16 @@
 
       let state = null;
       let selected = null;
+      let hoveredId = null;
       let offline = false;
       let dirty = true;
+      let showWell = true;
       let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      let yaw = -0.18;
-      let pitch = 0.16;
-      let zoom = 1.0;
+
+      // 3D Observatory camera state
+      let yaw = -0.32;
+      let pitch = 0.36;
+      let zoom = 1.04;
       let panX = 0;
       let panY = 0;
       let velocity = 0;
@@ -105,75 +227,36 @@
       let suppressClick = false;
       let isInView = true;
       let windowFocused = typeof document.hasFocus === 'function' ? document.hasFocus() : true;
-      let points = [];
-      let sinYaw = 0;
-      let cosYaw = 1;
-      let sinPitch = 0;
-      let cosPitch = 1;
-      let baseScale = 1;
 
-      const textures = new Map();
-      const glowSprites = new Map();
+      let sinYaw = 0, cosYaw = 1, sinPitch = 0, cosPitch = 1, baseScale = 1;
+      let projectedStars = [];
+
+      // Caches
+      const photosphereCache = new Map();
+      const coronaCache = new Map();
+      const backdropCache = { canvas: null, w: 0, h: 0, theme: '' };
       const nodeButtons = {};
       const nodeSizes = {};
       const lastNodePos = {};
       const lastButtonHtml = {};
       const lastRouteState = {};
       let lastActivePulses = null;
-
-      // 4 depth buckets interleaved around the 3 depth-sorted spheres
-      const buckets = [0, 1, 2, 3].map(() => ({ strokes: new Map(), dots: [] }));
+      let lastEraStamp = 0;
 
       for (const [id, m] of Object.entries(models)) {
         const b = document.createElement('button');
         b.type = 'button';
         b.dataset.node = id;
-        // Never tween a label through another one when it switches sides.
         b.style.transition = 'none';
         b.style.setProperty('--node-color', m.color);
         b.innerHTML = `<strong>${esc(m.name)}</strong><small>${esc(m.provider)}</small>`;
         b.onclick = () => choose(id);
+        b.onmouseenter = () => { hoveredId = id; invalidate(); };
+        b.onmouseleave = () => { if (hoveredId === id) hoveredId = null; invalidate(); };
         nodesLayer.append(b);
         nodeButtons[id] = b;
-        nodeSizes[id] = { w: 96, h: 40 };
+        nodeSizes[id] = { w: 112, h: 42 };
         lastNodePos[id] = { tx: NaN, ty: NaN, zi: '' };
-      }
-
-      const A = models.hub.at;
-      const B = models.executor.at;
-      const C = models.advisor.at;
-
-      const mainOrbit = u => {
-        const a = u * Math.PI * 2;
-        const z = 1.38 * Math.sin(a);
-        return [1.96 * Math.cos(a), A[1] + z * Math.sin(Math.PI / 10), z * Math.cos(Math.PI / 10)];
-      };
-
-      const tracks = {
-        main: mainOrbit,
-        dispatch: u => bezier(A, [B[0] * 0.5, B[1] + 0.34, B[2] * 0.5], B)(u),
-        receipt: u => bezier(B, [B[0] * 0.5, B[1] - 0.32, B[2] * 0.5], A)(u),
-        consultHub: u => bezier(A, [-0.28, (A[1] + C[1]) * 0.52, -0.16], C)(u),
-        consultExec: u => bezier(B, [B[0] * 0.35, 0.85, B[2] * 0.35], C)(u),
-      };
-
-      function ring(center, r, tilt, turn = 0) {
-        const sinTilt = Math.sin(tilt);
-        const cosTilt = Math.cos(tilt);
-        const sinTurn = Math.sin(turn);
-        const cosTurn = Math.cos(turn);
-        return u => {
-          const a = u * Math.PI * 2;
-          const x = r * Math.cos(a);
-          const z = r * Math.sin(a);
-          const y = z * sinTilt;
-          const zz = z * cosTilt;
-          return [
-            center[0] + x * cosTurn - y * sinTurn,
-            center[1] + x * sinTurn + y * cosTurn,
-            center[2] + zz,
-          ];
-        };
       }
 
       function updateCamera(w, h) {
@@ -181,7 +264,7 @@
         cosYaw = Math.cos(yaw);
         sinPitch = Math.sin(pitch);
         cosPitch = Math.cos(pitch);
-        baseScale = Math.min(w / 5.7, h / 3.55) * zoom * 9;
+        baseScale = Math.min(w / 4.9, h / 3.45) * zoom * 8.6;
       }
 
       function project(v, w, h) {
@@ -192,299 +275,340 @@
         const z1 = -vx * sinYaw + vz * cosYaw;
         const cy = vy * cosPitch - z1 * sinPitch;
         const cz = vy * sinPitch + z1 * cosPitch;
-        const scale = baseScale / (9 + cz);
+        const persp = 8.6 + cz;
+        const scale = persp > 0.8 ? baseScale / persp : baseScale / 0.8;
         return {
           x: w * 0.5 + panX + cx * scale,
-          y: h * 0.54 + panY - cy * scale,
+          y: h * 0.49 + panY - cy * scale,
           z: cz,
-          cx,
-          cy,
           scale,
         };
       }
 
-      function isOccludedBy(x, y, z, p) {
-        const dx = x - p.x;
-        const dy = y - p.y;
-        const d2 = dx * dx + dy * dy;
-        if (d2 >= p.r2) return false;
-        return z > p.z - Math.sqrt(p.r2 - d2) / p.scale;
+      function getBodyPos(id) {
+        if (physics && physics.bodies[id]) return physics.bodies[id].pos;
+        const fallback = { hub: [-0.9, 0.1, 0.3], executor: [1.0, -0.1, 0.2], advisor: [0.0, 0.4, -0.95] };
+        return fallback[id] || [0, 0, 0];
       }
 
-      function occluded(x, y, z) {
-        for (let i = 0; i < points.length; i++) {
-          if (isOccludedBy(x, y, z, points[i])) return true;
+      function getBackdrop(w, h, isDark) {
+        const theme = isDark ? 'dark' : 'light';
+        if (backdropCache.canvas && backdropCache.w === w && backdropCache.h === h && backdropCache.theme === theme) {
+          return backdropCache.canvas;
         }
-        return false;
-      }
+        const off = document.createElement('canvas');
+        off.width = Math.max(1, Math.round(w));
+        off.height = Math.max(1, Math.round(h));
+        const c = off.getContext('2d');
 
-      function clipOutOfCircle(inX, inY, outX, outY, p) {
-        const dx = outX - inX;
-        const dy = outY - inY;
-        const fx = inX - p.x;
-        const fy = inY - p.y;
-        const a = dx * dx + dy * dy;
-        if (a < 1e-6) return null;
-        const b = 2 * (fx * dx + fy * dy);
-        const c = fx * fx + fy * fy - p.r2;
-        const disc = b * b - 4 * a * c;
-        if (disc < 0) return null;
-        const rootT = (-b + Math.sqrt(disc)) / (2 * a);
-        if (rootT <= 0 || rootT >= 1) return null;
-        return [inX + rootT * dx, inY + rootT * dy];
-      }
+        if (isDark) {
+          // Deep obsidian observatory void
+          const bg = c.createRadialGradient(w * 0.5, h * 0.46, 0, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
+          bg.addColorStop(0, '#0b101c');
+          bg.addColorStop(0.45, '#070a12');
+          bg.addColorStop(1, '#040509');
+          c.fillStyle = bg;
+          c.fillRect(0, 0, w, h);
 
-      function bucketOf(z) {
-        if (z > points[0].z) return 0;
-        if (z > points[1].z) return 1;
-        if (z > points[2].z) return 2;
-        return 3;
-      }
+          // Painterly ultra-subtle cosmic dust bands (warm bronze & cool deep-sky sapphire, never garish purple)
+          const neb1 = c.createRadialGradient(w * 0.26, h * 0.34, 0, w * 0.26, h * 0.34, Math.max(w, h) * 0.48);
+          neb1.addColorStop(0, 'rgba(52, 92, 148, 0.11)');
+          neb1.addColorStop(0.55, 'rgba(30, 56, 94, 0.04)');
+          neb1.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          c.fillStyle = neb1;
+          c.fillRect(0, 0, w, h);
 
-      function addStrokeSeg(bucketIdx, color, width, alpha, ax, ay, bx, by) {
-        const qAlpha = Math.round(alpha * 100) / 100;
-        if (qAlpha <= 0.01) return;
-        const key = `${color}|${width}|${qAlpha}`;
-        const map = buckets[bucketIdx].strokes;
-        let batch = map.get(key);
-        if (!batch) {
-          batch = { color, width, alpha: qAlpha, segs: [] };
-          map.set(key, batch);
+          const neb2 = c.createRadialGradient(w * 0.76, h * 0.62, 0, w * 0.76, h * 0.62, Math.max(w, h) * 0.44);
+          neb2.addColorStop(0, 'rgba(176, 108, 62, 0.085)');
+          neb2.addColorStop(0.5, 'rgba(112, 68, 42, 0.03)');
+          neb2.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          c.fillStyle = neb2;
+          c.fillRect(0, 0, w, h);
+
+          const neb3 = c.createRadialGradient(w * 0.56, h * 0.22, 0, w * 0.56, h * 0.22, Math.max(w, h) * 0.36);
+          neb3.addColorStop(0, 'rgba(38, 134, 118, 0.065)');
+          neb3.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          c.fillStyle = neb3;
+          c.fillRect(0, 0, w, h);
+        } else {
+          // Celestial Atlas archival parchment wash
+          const bg = c.createRadialGradient(w * 0.5, h * 0.48, 0, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
+          bg.addColorStop(0, '#f8f5ee');
+          bg.addColorStop(0.6, '#f0ebe0');
+          bg.addColorStop(1, '#e6dfd0');
+          c.fillStyle = bg;
+          c.fillRect(0, 0, w, h);
+
+          // Subtle astrolabe compass circles in faint archival ink
+          c.strokeStyle = 'rgba(30, 42, 60, 0.055)';
+          c.lineWidth = 1;
+          const rBase = Math.min(w, h) * 0.38;
+          for (const mult of [0.55, 0.85, 1.15]) {
+            c.beginPath();
+            c.arc(w * 0.5, h * 0.49, rBase * mult, 0, Math.PI * 2);
+            c.stroke();
+          }
         }
-        batch.segs.push(ax, ay, bx, by);
+
+        backdropCache.canvas = off;
+        backdropCache.w = w;
+        backdropCache.h = h;
+        backdropCache.theme = theme;
+        return off;
       }
 
-      function getGlowSprite(color, isDark) {
-        const key = `${color}:${isDark ? 1 : 0}`;
-        let sprite = glowSprites.get(key);
-        if (!sprite) {
-          const size = 64;
-          const half = size / 2;
-          const outer = 30;
-          sprite = document.createElement('canvas');
-          sprite.width = size;
-          sprite.height = size;
-          const c = sprite.getContext('2d');
-          const g = c.createRadialGradient(half, half, 0, half, half, outer);
-          g.addColorStop(0, color);
-          g.addColorStop(0.28, color + 'b0');
-          g.addColorStop(1, color + '00');
-          c.fillStyle = g;
-          c.beginPath();
-          c.arc(half, half, outer, 0, Math.PI * 2);
-          c.fill();
-          c.fillStyle = isDark ? '#eaffff' : color;
-          c.beginPath();
-          c.arc(half, half, outer * (0.6 / 3.4), 0, Math.PI * 2);
-          c.fill();
-          glowSprites.set(key, sprite);
+      // Procedural turbulent stellar photosphere sprite with Eddington limb darkening
+      function getPhotosphereSprite(color, accent, isDark) {
+        const key = `${color}|${accent}|${isDark ? 1 : 0}`;
+        if (photosphereCache.has(key)) return photosphereCache.get(key);
+
+        const size = 192;
+        const half = size / 2;
+        const rad = size * 0.44;
+        const tile = document.createElement('canvas');
+        tile.width = tile.height = size;
+        const c = tile.getContext('2d');
+        const img = c.createImageData(size, size);
+        const base = parseHex(color);
+        const acc = parseHex(accent);
+
+        for (let y = 0; y < size; y++) {
+          for (let x = 0; x < size; x++) {
+            const nx = (x - half) / rad;
+            const ny = (y - half) / rad;
+            const r2 = nx * nx + ny * ny;
+            if (r2 > 1.04) continue;
+
+            const rr = Math.sqrt(r2);
+            const nz = Math.sqrt(Math.max(0, 1 - Math.min(1, r2)));
+
+            // Smooth spherical granulation pattern (3 harmonic octaves)
+            const u = Math.atan2(ny, nx);
+            const v = Math.acos(nz);
+            const g1 = Math.sin(nx * 7.2 + Math.cos(ny * 6.5)) * Math.cos(ny * 8.1 - Math.sin(nx * 5.8));
+            const g2 = Math.sin((nx * 14.5 - ny * 11.2) + g1 * 1.6) * 0.5;
+            const g3 = Math.cos(u * 5 + v * 9.5) * 0.35;
+            const plasma = 0.5 + 0.24 * g1 + 0.16 * g2 + 0.10 * g3;
+
+            // Hot incandescent center + rich chromospheric granulation (never white-washed)
+            const coreHeat = Math.pow(nz, 2.1);
+            const limb = Math.pow(1 - nz, 2.0);
+            const gran = 0.28 + 0.92 * plasma;
+            const idx = (y * size + x) * 4;
+
+            for (let k = 0; k < 3; k++) {
+              let val;
+              if (isDark) {
+                const hotCore = 255 * Math.pow(nz, 6.2) * 0.34;
+                const bodyCol = base[k] * (0.54 + 0.56 * gran) + acc[k] * (0.28 * coreHeat);
+                val = bodyCol * (0.42 + 0.62 * nz) + hotCore + base[k] * limb * 0.55;
+              } else {
+                const bodyCol = base[k] * (0.58 + 0.45 * plasma) + acc[k] * (0.28 * coreHeat);
+                val = bodyCol * (0.45 + 0.58 * nz) + 255 * Math.pow(nz, 4.2) * 0.40;
+              }
+              img.data[idx + k] = Math.max(0, Math.min(255, val));
+            }
+
+            // Soft feathered chromospheric edge
+            const edgeAlpha = rr <= 0.94 ? 1 : Math.max(0, 1 - (rr - 0.94) / 0.1);
+            img.data[idx + 3] = Math.round(edgeAlpha * 255);
+          }
         }
+        c.putImageData(img, 0, 0);
+        photosphereCache.set(key, tile);
+        return tile;
+      }
+
+      // Volumetric stellar corona halo sprite
+      function getCoronaSprite(color, accent, isDark) {
+        const key = `${color}|${accent}|${isDark ? 1 : 0}`;
+        if (coronaCache.has(key)) return coronaCache.get(key);
+
+        const size = 256;
+        const half = size / 2;
+        const sprite = document.createElement('canvas');
+        sprite.width = sprite.height = size;
+        const c = sprite.getContext('2d');
+        const base = parseHex(color);
+        const acc = parseHex(accent);
+
+        const g = c.createRadialGradient(half, half, size * 0.08, half, half, half);
+        if (isDark) {
+          g.addColorStop(0, rgba(acc, 0.54));
+          g.addColorStop(0.24, rgba(base, 0.38));
+          g.addColorStop(0.52, rgba(base, 0.14));
+          g.addColorStop(0.80, rgba(base, 0.035));
+          g.addColorStop(1, rgba(base, 0));
+        } else {
+          g.addColorStop(0, rgba(base, 0.40));
+          g.addColorStop(0.32, rgba(base, 0.16));
+          g.addColorStop(0.68, rgba(base, 0.045));
+          g.addColorStop(1, rgba(base, 0));
+        }
+        c.fillStyle = g;
+        c.fillRect(0, 0, size, size);
+
+        coronaCache.set(key, sprite);
         return sprite;
       }
 
-      function glowDot(p, r, color, alpha, coreAccent = null) {
-        if (occluded(p.x, p.y, p.z)) return;
-        const b = bucketOf(p.z);
-        buckets[b].dots.push({ x: p.x, y: p.y, r, color, alpha, coreAccent });
-      }
+      function drawStarfield(w, h, isDark) {
+        const tSec = clock * 0.001;
+        for (let i = 0; i < stars.length; i++) {
+          const s = stars[i];
+          const cx = s.x * cosYaw + s.z * sinYaw;
+          const z1 = -s.x * sinYaw + s.z * cosYaw;
+          const cy = s.y * cosPitch - z1 * sinPitch;
+          const cz = s.y * sinPitch + z1 * cosPitch;
+          if (cz < -7.5) continue;
+          const scale = (Math.min(w, h) * 0.92) / (11.5 + cz);
+          const sx = w * 0.5 + cx * scale;
+          const sy = h * 0.49 - cy * scale;
+          if (sx < -4 || sx > w + 4 || sy < -4 || sy > h + 4) continue;
 
-      function drawCurve(pathFn, w, h, color, { alpha = 1, width = 1, dashed = false, samples = 48 } = {}) {
-        let prev = project(pathFn(0), w, h);
-        for (let i = 0; i < samples; i++) {
-          const next = project(pathFn((i + 1) / samples), w, h);
-          if (dashed && i % 4 >= 2) {
-            prev = next;
-            continue;
-          }
-          let ax = prev.x;
-          let ay = prev.y;
-          let bx = next.x;
-          let by = next.y;
-          const depth = (prev.z + next.z) * 0.5;
-          const bIdx = bucketOf(depth);
-
-          // Spheres with index >= bIdx are drawn AFTER this bucket and naturally occlude it.
-          // Only clip against spheres already drawn (index < bIdx) whose front cap bulges closer.
-          let hidden = false;
-          for (let s = 0; s < bIdx; s++) {
-            const sp = points[s];
-            const occA = isOccludedBy(ax, ay, prev.z, sp);
-            const occB = isOccludedBy(bx, by, next.z, sp);
-            if (occA && occB) {
-              hidden = true;
-              break;
-            }
-            if (occA) {
-              const clipped = clipOutOfCircle(ax, ay, bx, by, sp);
-              if (!clipped) { hidden = true; break; }
-              ax = clipped[0];
-              ay = clipped[1];
-            } else if (occB) {
-              const clipped = clipOutOfCircle(bx, by, ax, ay, sp);
-              if (!clipped) { hidden = true; break; }
-              bx = clipped[0];
-              by = clipped[1];
-            } else if (isOccludedBy((ax + bx) * 0.5, (ay + by) * 0.5, depth, sp)) {
-              hidden = true;
-              break;
-            }
-          }
-
-          if (!hidden) {
-            const segAlpha = alpha * (depth > 0 ? 0.62 : 1);
-            addStrokeSeg(bIdx, color, width, segAlpha, ax, ay, bx, by);
-          }
-          prev = next;
+          const twinkle = 0.72 + 0.28 * Math.sin(tSec * s.twinkleSpeed + s.twinklePhase);
+          const alpha = s.alpha * twinkle * (isDark ? 0.9 : 0.26);
+          ctx.fillStyle = isDark ? rgba(s.color, alpha) : `rgba(38,52,74,${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, s.size, 0, Math.PI * 2);
+          ctx.fill();
         }
       }
 
-      function sphere(p, r, color) {
-        const m = models[p.id];
-        const hubPt = points.find(q => q.id === 'hub');
-        let angle = -2.3;
-        let lz = 0.65;
-        let phase = 0;
-        if (p.id === 'executor' && hubPt) {
-          angle = Math.atan2(hubPt.y - p.y, hubPt.x - p.x);
-          const dist = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]) || 1;
-          lz = Math.max(-0.95, Math.min(0.95, (p.z - hubPt.z) / dist));
-          phase = Math.round((lz + 1) * 16);
-          lz = phase / 16 - 1;
-        }
-        const key = `${color}:${m.accent}:${phase}`;
-        if (!textures.has(key)) {
-          const tile = document.createElement('canvas');
-          tile.width = tile.height = 256;
-          const c = tile.getContext('2d');
-          const img = c.createImageData(256, 256);
-          const base = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
-          const acc = [1, 3, 5].map(i => parseInt(m.accent.slice(i, i + 2), 16));
-          const lx = Math.sqrt(Math.max(0, 1 - lz * lz));
-          for (let y = 0; y < 256; y++) {
-            for (let x = 0; x < 256; x++) {
-              const nx = (x - 127.5) / 112;
-              const ny = (y - 127.5) / 112;
-              const rr = nx * nx + ny * ny;
-              if (rr > 1) continue;
-              const nz = Math.sqrt(1 - rr);
-              const lit = Math.max(0, nx * lx + nz * lz);
-              const rim = Math.pow(1 - nz, 3) * 0.28;
-              const spec = Math.pow(Math.max(0, nx * lx * 0.5 + nz * (0.5 + lz * 0.5)), 28) * 0.4;
-              const idx = (y * 256 + x) * 4;
-              for (let k = 0; k < 3; k++) {
-                img.data[idx + k] = Math.min(
-                  255,
-                  (base[k] * (0.4 + 0.6 * nz) + acc[k] * (1 - nz) * 0.45) * (0.2 + 0.8 * lit) + rim * acc[k] + spec * 255
-                );
-              }
-              img.data[idx + 3] = Math.min(255, (1 - Math.sqrt(rr)) * 112 * 255);
-            }
+      // Real-time 3D curved spacetime gravitational well mesh beneath the three stars
+      function drawSpacetimeWell(w, h, isDark) {
+        if (!showWell || !physics) return;
+        const gridN = 19;
+        const extent = 2.75;
+        const baseY = -0.88;
+        const pts = new Array(gridN);
+
+        for (let i = 0; i < gridN; i++) {
+          pts[i] = new Array(gridN);
+          const gx = -extent + (i / (gridN - 1)) * extent * 2;
+          for (let j = 0; j < gridN; j++) {
+            const gz = -extent + (j / (gridN - 1)) * extent * 2;
+            const rNorm = Math.hypot(gx, gz) / (extent * 1.06);
+            const pot = physics.potentialAt(gx, gz);
+            const wy = baseY + pot * 0.86;
+            const p = project([gx, wy, gz], w, h);
+            pts[i][j] = { x: p.x, y: p.y, rNorm, pot };
           }
-          c.putImageData(img, 0, 0);
-          textures.set(key, tile);
         }
+
         ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(angle);
-        ctx.drawImage(textures.get(key), -r * 256 / 224, -r * 256 / 224, r * 256 / 112, r * 256 / 112);
+        ctx.lineWidth = 0.82;
+        const baseInk = isDark ? [154, 186, 228] : [56, 70, 92];
+
+        // Draw curved geodesic lines in both X and Z directions, fading smoothly into circular horizon
+        for (let pass = 0; pass < 2; pass++) {
+          for (let i = 0; i < gridN; i++) {
+            for (let j = 0; j < gridN - 1; j++) {
+              const a = pass === 0 ? pts[i][j] : pts[j][i];
+              const b = pass === 0 ? pts[i][j + 1] : pts[j + 1][i];
+              const edgeFade = Math.max(0, 1 - Math.max(a.rNorm, b.rNorm));
+              if (edgeFade <= 0.02) continue;
+              const stress = Math.min(1, Math.abs(a.pot + b.pot) * 0.72);
+              const alpha = edgeFade * ((isDark ? 0.14 : 0.13) + stress * (isDark ? 0.34 : 0.22));
+              ctx.strokeStyle = rgba(baseInk, alpha);
+              ctx.beginPath();
+              ctx.moveTo(a.x, a.y);
+              ctx.lineTo(b.x, b.y);
+              ctx.stroke();
+            }
+          }
+        }
+
+        // Subtle expanding gravitational wave circles on the spacetime plane
+        for (let k = 0; k < physics.waves.length; k++) {
+          const wv = physics.waves[k];
+          const fade = Math.max(0, 1 - wv.age / wv.duration);
+          ctx.strokeStyle = isDark ? `rgba(186, 218, 255, ${(fade * 0.42).toFixed(3)})` : `rgba(38, 78, 134, ${(fade * 0.28).toFixed(3)})`;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          const steps = 40;
+          for (let s = 0; s <= steps; s++) {
+            const ang = (s / steps) * Math.PI * 2;
+            const wx = wv.x + Math.cos(ang) * wv.radius;
+            const wz = wv.z + Math.sin(ang) * wv.radius;
+            const wy = baseY + physics.potentialAt(wx, wz) * 0.86;
+            const p = project([wx, wy, wz], w, h);
+            if (s === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          }
+          ctx.stroke();
+        }
+
+        // Delicate vertical gravity plumb-lines anchoring each star's 3D altitude to its well depression
+        for (const id of ['hub', 'executor', 'advisor']) {
+          const pos = getBodyPos(id);
+          const col = parseHex(models[id].color);
+          const top = project(pos, w, h);
+          const wellY = baseY + physics.potentialAt(pos[0], pos[2]) * 0.86;
+          const foot = project([pos[0], wellY, pos[2]], w, h);
+          ctx.save();
+          ctx.setLineDash([2, 4]);
+          ctx.strokeStyle = rgba(col, isDark ? 0.34 : 0.30);
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(top.x, top.y);
+          ctx.lineTo(foot.x, foot.y);
+          ctx.stroke();
+          ctx.restore();
+
+          // Concentric gravity well rings at the foot
+          ctx.strokeStyle = rgba(col, isDark ? 0.36 : 0.28);
+          ctx.lineWidth = 1.0;
+          ctx.beginPath();
+          ctx.ellipse(foot.x, foot.y, 13 * zoom, 5.5 * zoom, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = rgba(col, isDark ? 0.16 : 0.14);
+          ctx.beginPath();
+          ctx.ellipse(foot.x, foot.y, 24 * zoom, 10 * zoom, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
         ctx.restore();
       }
 
-      // Batched front-hemisphere wireframe drawn right on top of its sphere (2 strokes per planet, 0 clips)
-      function drawGlobeGrid(p, w, h) {
-        const m = models[p.id];
-        const spin = clock / 18000;
-        const cosSpin = Math.cos(spin);
-        const sinSpin = Math.sin(spin);
-        const ax = m.at[0];
-        const ay = m.at[1];
-        const az = m.at[2];
-        const rad = m.radius;
-
-        const projectLocal = (lx, ly, lz) => project([
-          ax + lx * cosSpin + lz * sinSpin,
-          ay + ly,
-          az - lx * sinSpin + lz * cosSpin,
-        ], w, h);
-
-        const isFront = q => (
-          (q.cx - p.cx) * (-q.cx)
-          + (q.cy - p.cy) * (-q.cy)
-          + (q.z - p.z) * (-9 - q.z)
-        ) > -0.01;
-
+      // Kinetic 3D perspective-scaled orbital ribbon trails
+      function drawOrbitalTrails(w, h, isDark) {
+        if (!physics) return;
         ctx.save();
-        ctx.lineWidth = 0.6;
+        ctx.lineCap = 'round';
+        if (isDark) ctx.globalCompositeOperation = 'lighter';
+        for (const id of ['hub', 'executor', 'advisor']) {
+          const b = physics.bodies[id];
+          const trail = b.trail;
+          if (trail.length < 3) continue;
+          const m = models[id];
+          const col = parseHex(m.color);
+          const acc = parseHex(m.accent);
+          const isFocus = !selected && !hoveredId ? true : (selected === id || hoveredId === id);
+          const focusMult = isFocus ? 1.0 : 0.38;
 
-        // Latitudes (1 batched stroke)
-        ctx.globalAlpha = 0.2;
-        ctx.strokeStyle = '#cce7ff';
-        ctx.beginPath();
-        const latSamples = 36;
-        for (const lat of [-0.5, 0, 0.5]) {
-          const rr = rad * Math.sqrt(1 - lat * lat);
-          const ly = rad * lat;
-          let prev = projectLocal(rr, ly, 0);
-          let prevFront = isFront(prev);
-          for (let i = 1; i <= latSamples; i++) {
-            const a = (i / latSamples) * Math.PI * 2;
-            const cur = projectLocal(rr * Math.cos(a), ly, rr * Math.sin(a));
-            const curFront = isFront(cur);
-            if (prevFront && curFront) {
+          let prev = project(trail[0], w, h);
+          for (let i = 1; i < trail.length; i++) {
+            const frac = i / trail.length;
+            const cur = project(trail[i], w, h);
+            const speedBoost = Math.min(1, (trail[i][3] || 0.6) * 0.55);
+            const depthDim = cur.z > 0.6 ? 0.66 : 1.0;
+            const alpha = Math.pow(frac, 1.55) * (isDark ? 0.72 : 0.52) * depthDim * focusMult;
+            const width = (0.7 + Math.pow(frac, 1.4) * (2.2 + speedBoost * 1.2)) * Math.max(0.75, Math.min(1.45, cur.scale / 105));
+
+            if (alpha > 0.015) {
+              const rgb = frac > 0.80 ? acc : col;
+              ctx.strokeStyle = rgba(rgb, alpha);
+              ctx.lineWidth = width;
+              ctx.beginPath();
               ctx.moveTo(prev.x, prev.y);
               ctx.lineTo(cur.x, cur.y);
+              ctx.stroke();
             }
             prev = cur;
-            prevFront = curFront;
           }
         }
-        ctx.stroke();
-
-        // Longitudes (1 batched stroke)
-        ctx.globalAlpha = 0.16;
-        ctx.strokeStyle = '#dceaff';
-        ctx.beginPath();
-        const lonSamples = 32;
-        for (let i = 0; i < 6; i++) {
-          const phi = i * Math.PI / 6;
-          const cosPhi = Math.cos(phi);
-          const sinPhi = Math.sin(phi);
-          let prev = projectLocal(rad * cosPhi, 0, rad * sinPhi);
-          let prevFront = isFront(prev);
-          for (let j = 1; j <= lonSamples; j++) {
-            const a = (j / lonSamples) * Math.PI * 2;
-            const ca = Math.cos(a);
-            const cur = projectLocal(rad * ca * cosPhi, rad * Math.sin(a), rad * ca * sinPhi);
-            const curFront = isFront(cur);
-            if (prevFront && curFront) {
-              ctx.moveTo(prev.x, prev.y);
-              ctx.lineTo(cur.x, cur.y);
-            }
-            prev = cur;
-            prevFront = curFront;
-          }
-        }
-        ctx.stroke();
         ctx.restore();
-      }
-
-      function drawSatellites(id, nodeData, w, h) {
-        const sats = nodeData?.satellites || [];
-        if (!sats.length) return;
-        const m = models[id];
-        const count = Math.min(sats.length, 6);
-        const satRingR = m.radius + 0.24;
-        const tilt = id === 'hub' ? 0.55 : id === 'executor' ? -0.48 : 0.35;
-        const turn = id === 'hub' ? -0.35 : id === 'executor' ? 0.42 : 0.18;
-        const satPath = ring(m.at, satRingR, tilt, turn);
-
-        drawCurve(satPath, w, h, m.accent, { alpha: 0.34, width: 0.9, dashed: true, samples: 44 });
-
-        for (let i = 0; i < count; i++) {
-          const phase = ((clock / (7500 + i * 900)) + i / count) % 1;
-          const sp = project(satPath(phase), w, h);
-          glowDot(sp, 3.0, m.accent, 0.95, m.accent);
-        }
       }
 
       function linkActive(src, tgt) {
@@ -492,80 +616,313 @@
         return state.links.some(l => l.source === src && l.target === tgt && l.active);
       }
 
-      function drawLightStream(pathFn, color, src, tgt, w, h, phaseOffset = 0) {
-        if (!linkActive(src, tgt)) return false;
-        const light = document.documentElement.dataset.theme !== 'dark';
-        const ink = light ? ({ hub: '#2563eb', executor: '#059669', advisor: '#b45309' }[src] || color) : color;
-        drawCurve(pathFn, w, h, ink, { alpha: light ? 0.14 : 0.16, width: 7.5, samples: 44 });
-        drawCurve(pathFn, w, h, ink, { alpha: 0.78, width: 1.7, samples: 44 });
-
-        for (const [id, offset] of [[src, 0], [tgt, 0.5]]) {
-          const m = models[id];
-          for (let i = 0; i < 2; i++) {
-            const p = (clock / 2200 + offset + i * 0.5) % 1;
-            drawCurve(ring(m.at, m.radius + 0.07 + p * 0.24, 0.42), w, h, ink, { alpha: (1 - p) * 0.46, width: 1.3, samples: 36 });
-          }
-        }
-
-        const head = (clock / 3600 + phaseOffset) % 1;
-        for (let j = 11; j >= 0; j--) {
-          const u = head - j * 0.014;
-          if (u < 0) continue;
-          glowDot(project(pathFn(u), w, h), j === 0 ? 2.7 : 1.5, ink, (1 - j / 12) * 0.9);
-        }
-        return true;
+      // Curved gravitational geodesic plasma bridge between moving stars
+      function getBridgeControl(srcId, tgtId, lift = 0.38) {
+        const a = getBodyPos(srcId);
+        const b = getBodyPos(tgtId);
+        const mx = (a[0] + b[0]) * 0.5;
+        const my = (a[1] + b[1]) * 0.5;
+        const mz = (a[2] + b[2]) * 0.5;
+        // Bow perpendicular to the pair vector for dramatic gravitational arc
+        const dx = b[0] - a[0];
+        const dz = b[2] - a[2];
+        const len = Math.hypot(dx, dz) || 1;
+        return [
+          mx + (-dz / len) * lift * 0.45,
+          my + lift,
+          mz + (dx / len) * lift * 0.45,
+        ];
       }
 
-      function flushBucket(bucket, isDark) {
-        for (const batch of bucket.strokes.values()) {
-          const segs = batch.segs;
-          if (!segs.length) continue;
-          ctx.globalAlpha = batch.alpha;
-          ctx.strokeStyle = batch.color;
-          ctx.lineWidth = batch.width;
-          ctx.beginPath();
-          for (let i = 0; i < segs.length; i += 4) {
-            ctx.moveTo(segs[i], segs[i + 1]);
-            ctx.lineTo(segs[i + 2], segs[i + 3]);
-          }
-          ctx.stroke();
+      function drawPlasmaBridge(srcId, tgtId, color, lift, w, h, isDark, phaseOffset = 0) {
+        const active = linkActive(srcId, tgtId);
+        const a = getBodyPos(srcId);
+        const b = getBodyPos(tgtId);
+        const ctrl = getBridgeControl(srcId, tgtId, lift);
+
+        const col = parseHex(color);
+        const samples = 36;
+
+        // Draw subtle baseline filament when hovered/selected or faint passive coupling
+        const passiveAlpha = (hoveredId === srcId || hoveredId === tgtId || selected === srcId || selected === tgtId)
+          ? (isDark ? 0.22 : 0.24)
+          : (isDark ? 0.065 : 0.08);
+
+        ctx.save();
+        ctx.beginPath();
+        for (let i = 0; i <= samples; i++) {
+          const p = project(bezier3(a, ctrl, b, i / samples), w, h);
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
         }
-        const dots = bucket.dots;
-        for (let i = 0; i < dots.length; i++) {
-          const d = dots[i];
-          const sprite = getGlowSprite(d.color, isDark);
-          const rad = d.r * 3.4;
-          ctx.globalAlpha = d.alpha;
-          ctx.drawImage(sprite, d.x - rad, d.y - rad, rad * 2, rad * 2);
-          if (d.coreAccent) {
-            ctx.globalAlpha = 1;
-            ctx.fillStyle = d.coreAccent;
-            ctx.strokeStyle = '#ffffffcc';
-            ctx.lineWidth = 0.8;
+        ctx.strokeStyle = rgba(col, active ? (isDark ? 0.22 : 0.26) : passiveAlpha);
+        ctx.lineWidth = active ? 6.5 : 0.9;
+        ctx.stroke();
+
+        if (!active) {
+          ctx.restore();
+          return { active: false, mid: project(bezier3(a, ctrl, b, 0.5), w, h) };
+        }
+
+        // Crisp luminous inner geodesic stream
+        ctx.strokeStyle = rgba(col, isDark ? 0.85 : 0.78);
+        ctx.lineWidth = 1.65;
+        ctx.stroke();
+
+        // Streaming luminous plasma energy packets moving from source -> target
+        if (isDark) ctx.globalCompositeOperation = 'lighter';
+        const packetCount = 3;
+        for (let k = 0; k < packetCount; k++) {
+          const head = (clock / 2900 + phaseOffset + k / packetCount) % 1;
+          for (let j = 9; j >= 0; j--) {
+            const u = head - j * 0.014;
+            if (u < 0.02 || u > 0.98) continue;
+            const pt = project(bezier3(a, ctrl, b, u), w, h);
+            const alpha = (1 - j / 10) * (isDark ? 0.9 : 0.75);
+            const rad = j === 0 ? 3.2 : 1.7 * (1 - j / 11);
+            ctx.fillStyle = j === 0 && isDark ? `rgba(255,255,255,${alpha.toFixed(3)})` : rgba(col, alpha);
             ctx.beginPath();
-            ctx.arc(d.x, d.y, 3.2, 0, Math.PI * 2);
+            ctx.arc(pt.x, pt.y, rad, 0, Math.PI * 2);
             ctx.fill();
+          }
+        }
+        ctx.restore();
+
+        return { active: true, mid: project(bezier3(a, ctrl, b, 0.5), w, h) };
+      }
+
+      // Keplerian session moons & independent working pulse rings around a star
+      function drawStarOrbitals(p, nodeData, w, h, isDark, layer) {
+        const m = models[p.id];
+        const pos = getBodyPos(p.id);
+        const col = parseHex(m.color);
+        const acc = parseHex(m.accent);
+        const sats = nodeData?.satellites || [];
+        const isWorking = !!(nodeData?.active);
+
+        // Independent expanding 3D pulse waves when a star is actively running (even with 0 active links)
+        if (isWorking && layer === 'front') {
+          ctx.save();
+          if (isDark) ctx.globalCompositeOperation = 'lighter';
+          for (let k = 0; k < 2; k++) {
+            const phase = (clock / 2100 + k * 0.5) % 1;
+            const ringR = p.r * (1.18 + phase * 1.15);
+            const alpha = (1 - phase) * (isDark ? 0.58 : 0.45);
+            ctx.strokeStyle = rgba(acc, alpha);
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y, ringR, ringR * 0.44, p.id === 'hub' ? -0.25 : 0.28, 0, Math.PI * 2);
             ctx.stroke();
           }
+          ctx.restore();
         }
-        ctx.globalAlpha = 1;
+
+        // Pressure / selection diagnostic astrolabe halo
+        if (layer === 'front' && (selected === p.id || hoveredId === p.id || ['warning', 'critical'].includes(nodeData?.pressure))) {
+          const ringCol = nodeData?.pressure === 'critical'
+            ? [248, 113, 113]
+            : nodeData?.pressure === 'warning'
+              ? [245, 178, 76]
+              : acc;
+          ctx.save();
+          ctx.strokeStyle = rgba(ringCol, isDark ? 0.72 : 0.65);
+          ctx.lineWidth = 1.25;
+          ctx.setLineDash(selected === p.id ? [] : [4, 4]);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r + 9, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (!sats.length) return;
+        const count = Math.min(sats.length, 6);
+        const orbitR = m.radius + 0.24;
+        const tilt = p.id === 'hub' ? 0.52 : p.id === 'executor' ? -0.44 : 0.36;
+        const turn = p.id === 'hub' ? -0.32 : p.id === 'executor' ? 0.42 : 0.22;
+        const sinT = Math.sin(tilt), cosT = Math.cos(tilt);
+        const sinR = Math.sin(turn), cosR = Math.cos(turn);
+
+        const satPoint = angle => {
+          const x = orbitR * Math.cos(angle);
+          const z = orbitR * Math.sin(angle);
+          const y = z * sinT;
+          const zz = z * cosT;
+          return [
+            pos[0] + x * cosR - y * sinR,
+            pos[1] + x * sinR + y * cosR,
+            pos[2] + zz,
+          ];
+        };
+
+        // Draw orbital track split cleanly by depth behind/in-front of star
+        ctx.save();
+        ctx.strokeStyle = rgba(acc, isDark ? 0.24 : 0.28);
+        ctx.lineWidth = 0.85;
+        const segs = 40;
+        let prev = project(satPoint(0), w, h);
+        for (let i = 1; i <= segs; i++) {
+          const cur = project(satPoint((i / segs) * Math.PI * 2), w, h);
+          const midZ = (prev.z + cur.z) * 0.5;
+          const isBack = midZ > p.z;
+          if ((layer === 'back' && isBack) || (layer === 'front' && !isBack)) {
+            ctx.beginPath();
+            ctx.moveTo(prev.x, prev.y);
+            ctx.lineTo(cur.x, cur.y);
+            ctx.stroke();
+          }
+          prev = cur;
+        }
+
+        // Draw orbiting session moons + glowing comet tails
+        for (let i = 0; i < count; i++) {
+          const angle = ((clock / (5800 + i * 750)) + i / count) * Math.PI * 2;
+          const sp = project(satPoint(angle), w, h);
+          const isBack = sp.z > p.z;
+          if ((layer === 'back' && !isBack) || (layer === 'front' && isBack)) continue;
+
+          // Comet tail
+          ctx.beginPath();
+          for (let tStep = 0; tStep < 6; tStep++) {
+            const tp = project(satPoint(angle - tStep * 0.09), w, h);
+            if (tStep === 0) ctx.moveTo(tp.x, tp.y);
+            else ctx.lineTo(tp.x, tp.y);
+          }
+          ctx.strokeStyle = rgba(acc, isDark ? 0.5 : 0.42);
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+
+          // Luminous probe dot
+          if (isDark) ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = rgba(col, isDark ? 0.55 : 0.35);
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, 5.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = isDark ? '#ffffff' : rgba(col, 0.95);
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, 2.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalCompositeOperation = 'source-over';
+        }
+        ctx.restore();
+      }
+
+      // Draw a luminous celestial star with volumetric corona, rotating photosphere, and telescope diffraction glint
+      function drawStar(p, nodeData, isDark) {
+        const m = models[p.id];
+        const quotaFrac = typeof nodeData?.remaining_pct === 'number' ? Math.max(0.15, Math.min(1, nodeData.remaining_pct / 100)) : 0.72;
+        const isWorking = !!(nodeData?.active);
+        const burn = Math.min(20, Number(nodeData?.burn_rate_pct_per_h) || 2);
+        const pulseSpeed = 0.0014 + burn * 0.00018;
+        const breath = 0.5 + 0.5 * Math.sin(clock * pulseSpeed + (p.id === 'executor' ? 1.7 : p.id === 'advisor' ? 3.1 : 0));
+
+        // 1. Wide volumetric corona
+        const corona = getCoronaSprite(m.color, m.accent, isDark);
+        const coronaScale = p.r * (2.8 + quotaFrac * 0.95 + (isWorking ? 0.42 * breath : 0.12 * breath));
+        ctx.save();
+        if (isDark) ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = (isDark ? 0.78 : 0.65) * (0.62 + 0.38 * quotaFrac);
+        ctx.drawImage(corona, p.x - coronaScale, p.y - coronaScale, coronaScale * 2, coronaScale * 2);
+        ctx.restore();
+
+        // 2. Subtle astronomical telescope cross-diffraction flare (in dark observatory mode)
+        if (isDark) {
+          const flareLen = p.r * (1.75 + quotaFrac * 1.15 + (isWorking ? 0.35 * breath : 0));
+          const acc = parseHex(m.accent);
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.translate(p.x, p.y);
+          for (const ang of [0, Math.PI / 2]) {
+            ctx.save();
+            ctx.rotate(ang);
+            const lg = ctx.createLinearGradient(-flareLen, 0, flareLen, 0);
+            lg.addColorStop(0, rgba(acc, 0));
+            lg.addColorStop(0.45, rgba(acc, 0.22 * quotaFrac));
+            lg.addColorStop(0.5, rgba([255, 255, 255], 0.45 * quotaFrac));
+            lg.addColorStop(0.55, rgba(acc, 0.22 * quotaFrac));
+            lg.addColorStop(1, rgba(acc, 0));
+            ctx.fillStyle = lg;
+            ctx.fillRect(-flareLen, -0.85, flareLen * 2, 1.7);
+            ctx.restore();
+          }
+          ctx.restore();
+        }
+
+        // 3. Rotating procedural turbulent photosphere
+        const sprite = getPhotosphereSprite(m.color, m.accent, isDark);
+        const spin = (clock * (0.00016 + burn * 0.000025)) * (p.id === 'executor' ? -1.2 : 1.0);
+        const drawR = p.r * (1.135); // Compensate for sprite 0.44 radius margin
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(spin);
+        ctx.drawImage(sprite, -drawR, -drawR, drawR * 2, drawR * 2);
+        ctx.restore();
+
+        // 4. Inner incandescent core highlight (subtle breathing luminosity preserving photosphere detail)
+        if (isDark) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const coreR = p.r * (0.44 + 0.10 * breath);
+          const cg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, coreR);
+          cg.addColorStop(0, `rgba(255, 255, 255, ${(0.18 + 0.12 * quotaFrac).toFixed(3)})`);
+          cg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          ctx.fillStyle = cg;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, coreR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // Gravitational lensing Einstein shimmer when one star passes visually near another in 3D depth
+      function drawGravitationalLensing(points, isDark) {
+        if (!isDark) return;
+        for (let i = 0; i < points.length; i++) {
+          for (let j = i + 1; j < points.length; j++) {
+            const back = points[i]; // larger z = farther
+            const front = points[j];
+            const dist = Math.hypot(front.x - back.x, front.y - back.y);
+            const thresh = (front.r + back.r) * 2.1;
+            if (dist < thresh && dist > 1) {
+              const strength = Math.pow(1 - dist / thresh, 2);
+              const ang = Math.atan2(back.y - front.y, back.x - front.x);
+              const col = parseHex(models[back.id].accent);
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+              ctx.strokeStyle = rgba(col, strength * 0.48);
+              ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              ctx.arc(front.x, front.y, front.r * 1.24, ang - 0.85, ang + 0.85);
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+        }
       }
 
       function measureNodeSizes() {
         for (const [id, b] of Object.entries(nodeButtons)) {
           const w = b.offsetWidth;
           const h = b.offsetHeight;
-          if (w > 0 && h > 0) {
-            nodeSizes[id] = { w, h };
-          }
+          if (w > 0 && h > 0) nodeSizes[id] = { w, h };
         }
+      }
+
+      function updateEraBadge() {
+        if (!physics) return;
+        const m = physics.getMetrics();
+        eraPill.dataset.era = m.era;
+        const eraKey = m.era === 'syzygy' ? 'eraSyzygy' : m.era === 'stable' ? 'eraStable' : 'eraChaotic';
+        eraText.textContent = t(eraKey);
+        eraMetric.textContent = `${m.minDistance.toFixed(2)} AU · λ ${m.chaosIndex.toFixed(2)}`;
       }
 
       function draw() {
         const w = canvas.clientWidth;
         const h = canvas.clientHeight;
-        const dpr = Math.min(devicePixelRatio || 1, 1.5);
+        const dpr = Math.min(devicePixelRatio || 1, 1.75);
         if (!w || !h) return;
+
         const targetW = Math.round(w * dpr);
         const targetH = Math.round(h * dpr);
         if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -573,145 +930,84 @@
           canvas.height = targetH;
         }
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, w, h);
-
-        updateCamera(w, h);
-
-        const orbitPhase = (0.88 + clock / 44000) % 1;
-        B.splice(0, 3, ...mainOrbit(orbitPhase));
-
-        for (let i = 0; i < 4; i++) {
-          buckets[i].strokes.clear();
-          buckets[i].dots.length = 0;
-        }
 
         const isDark = document.documentElement.dataset.theme === 'dark';
-        const light = !isDark;
-        const blue = models.hub.color;
-        const mint = models.executor.color;
-        const amber = models.advisor.color;
+        const backdrop = getBackdrop(w, h, isDark);
+        ctx.drawImage(backdrop, 0, 0, w, h);
 
-        points = Object.entries(models)
-          .map(([id, m]) => {
-            const pt = project(m.at, w, h);
-            const r = pt.scale * m.radius;
-            return { id, ...pt, r, r2: r * r };
+        updateCamera(w, h);
+        drawStarfield(w, h, isDark);
+        drawSpacetimeWell(w, h, isDark);
+        drawOrbitalTrails(w, h, isDark);
+
+        const nodesList = state?.nodes || [];
+        projectedStars = ['hub', 'executor', 'advisor']
+          .map(id => {
+            const m = models[id];
+            const nodeData = nodesList.find(n => n.id === id);
+            const pos = getBodyPos(id);
+            const pt = project(pos, w, h);
+            const quotaScale = typeof nodeData?.remaining_pct === 'number'
+              ? 0.88 + Math.min(1, Math.max(0, nodeData.remaining_pct / 100)) * 0.22
+              : 1.0;
+            const r = Math.max(12, pt.scale * m.radius * quotaScale);
+            return { id, ...pt, r, r2: r * r, nodeData };
           })
           .sort((a, b) => b.z - a.z);
 
-        // Primary orbital path & armillary rings
-        drawCurve(tracks.main, w, h, light ? '#64748b' : '#94a3b8', { alpha: 0.32, width: 1, samples: 48 });
-        for (const [tilt, turn] of [[0.7, 0.4], [-0.65, -0.45]]) {
-          const path = ring(A, 0.86, tilt, turn);
-          drawCurve(path, w, h, blue, { alpha: 0.52, width: 1, samples: 48 });
-          for (let i = 0; i < 48; i++) {
-            const u = path(i / 48);
-            const k = i % 4 === 0 ? 1.07 : 1.032;
-            const v = [A[0] + (u[0] - A[0]) * k, A[1] + (u[1] - A[1]) * k, A[2] + (u[2] - A[2]) * k];
-            drawCurve(s => (s === 0 ? u : v), w, h, light ? '#4e6aa2' : '#93c5fd', { alpha: 0.5, width: 0.7, samples: 1 });
-          }
-        }
-        drawCurve(ring(C, 0.50, 0.08), w, h, amber, { alpha: 0.65, width: 1.1, samples: 40 });
-        drawCurve(u => mainOrbit(orbitPhase - 0.14 + u * 0.14), w, h, mint, { alpha: 0.48, width: 2.1, samples: 20 });
+        // Tidal plasma bridges between moving stars
+        const disp = drawPlasmaBridge('hub', 'executor', models.hub.color, 0.34, w, h, isDark, 0.0);
+        const rec = drawPlasmaBridge('executor', 'hub', models.executor.color, -0.30, w, h, isDark, 0.35);
+        const consH = drawPlasmaBridge('hub', 'advisor', models.advisor.color, 0.36, w, h, isDark, 0.62);
+        const consBack = drawPlasmaBridge('advisor', 'hub', models.advisor.color, -0.26, w, h, isDark, 0.18);
+        drawPlasmaBridge('executor', 'advisor', models.advisor.color, 0.30, w, h, isDark, 0.48);
 
-        // Base transfer guide arcs
-        drawCurve(tracks.dispatch, w, h, blue, { alpha: 0.28, width: 1, samples: 36 });
-        drawCurve(tracks.receipt, w, h, mint, { alpha: 0.28, width: 1, samples: 36 });
-        drawCurve(tracks.consultHub, w, h, amber, { alpha: 0.22, width: 1, samples: 36 });
-
-        // Active luminous transfer streams
-        const dispLit = drawLightStream(tracks.dispatch, blue, 'hub', 'executor', w, h, 0.0);
-        const recLit = drawLightStream(tracks.receipt, mint, 'executor', 'hub', w, h, 0.33);
-        const consLit = drawLightStream(tracks.consultHub, amber, 'hub', 'advisor', w, h, 0.62)
-          || drawLightStream(u => tracks.consultHub(1 - u), amber, 'advisor', 'hub', w, h, 0.18);
-        drawLightStream(tracks.consultExec, amber, 'executor', 'advisor', w, h, 0.45);
-
-        const nodeMeta = new Map();
-        const nodesList = state?.nodes || [];
-        for (let i = 0; i < points.length; i++) {
-          const p = points[i];
-          const m = models[p.id];
-          const nodeData = nodesList.find(n => n.id === p.id);
-          const isWorking = !!(nodeData?.active || linkActive(p.id, 'executor') || linkActive('hub', p.id) || linkActive('advisor', p.id));
-          const breath = isWorking ? 0.5 + 0.5 * Math.sin(clock / 950) : 0;
-          nodeMeta.set(p.id, { nodeData, isWorking, breath });
-
-          // Independent expanding 3D pulse rings whenever a planet is actively working
-          if (nodeData?.active) {
-            for (let k = 0; k < 2; k++) {
-              const phase = (clock / 2100 + k * 0.5) % 1;
-              drawCurve(
-                ring(m.at, m.radius + 0.08 + phase * 0.30, 0.44),
-                w, h, m.accent,
-                { alpha: (1 - phase) * 0.62, width: 1.8, samples: 36 }
-              );
-            }
-          }
-
-          drawSatellites(p.id, nodeData, w, h);
-
-          if (selected === p.id || ['warning', 'critical'].includes(nodeData?.pressure)) {
-            const ringCol = nodeData?.pressure === 'critical' ? '#f87171' : nodeData?.pressure === 'warning' ? '#f5a642' : m.color;
-            drawCurve(ring(m.at, m.radius + 0.08, 0.35), w, h, ringCol, { alpha: 0.72, width: 1.4, samples: 36 });
-          }
+        // Depth-sorted stars with back/front Keplerian session satellites
+        for (let i = 0; i < projectedStars.length; i++) {
+          const p = projectedStars[i];
+          drawStarOrbitals(p, p.nodeData, w, h, isDark, 'back');
+          drawStar(p, p.nodeData, isDark);
+          drawStarOrbitals(p, p.nodeData, w, h, isDark, 'front');
         }
 
-        // Painter's algorithm: Bucket 0 -> P0 -> Bucket 1 -> P1 -> Bucket 2 -> P2 -> Bucket 3
-        flushBucket(buckets[0], isDark);
-        for (let i = 0; i < points.length; i++) {
-          const p = points[i];
-          const m = models[p.id];
-          const { isWorking, breath } = nodeMeta.get(p.id);
+        drawGravitationalLensing(projectedStars, isDark);
 
-          // Soft atmospheric halo behind sphere (no clip needed: sphere covers center, closer spheres draw later)
-          const outer = p.r + (isWorking ? 9 + breath * 5 : 3);
-          const g = ctx.createRadialGradient(p.x, p.y, p.r * 0.96, p.x, p.y, outer);
-          g.addColorStop(0, m.color + (isWorking ? '85' : '45'));
-          g.addColorStop(1, m.color + '00');
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, outer, 0, Math.PI * 2);
-          ctx.fill();
-
-          sphere(p, p.r, m.color);
-          drawGlobeGrid(p, w, h);
-          flushBucket(buckets[i + 1], isDark);
-        }
-
-        // Lay out fixed bodies first, then the moving one. Use cached sizes only.
+        // Collision-free floating telemetry callouts for the 3 moving stars
         const placed = [];
         for (const id of ['hub', 'advisor', 'executor']) {
-          const p = points.find(point => point.id === id);
+          const p = projectedStars.find(pt => pt.id === id);
+          if (!p) continue;
           const b = nodeButtons[id];
           const { w: lw, h: lh } = nodeSizes[id];
-          const left = p.x - p.r - lw - 14;
-          const right = p.x + p.r + 14;
+          const left = p.x - p.r - lw - 16;
+          const right = p.x + p.r + 16;
           const sideY = p.y - lh / 2;
           const centerX = p.x - lw / 2;
-          const below = p.y + p.r + 10;
-          const above = p.y - p.r - lh - 10;
-          const hub = id === 'hub';
+          const below = p.y + p.r + 12;
+          const above = p.y - p.r - lh - 12;
+          const preferLeft = p.x < w * 0.45;
           const candidates = [
-            [hub ? left : right, sideY], [hub ? right : left, sideY],
-            [centerX, hub ? below : above], [centerX, hub ? above : below],
+            [preferLeft ? left : right, sideY],
+            [preferLeft ? right : left, sideY],
+            [centerX, below],
+            [centerX, above],
           ];
-          // A narrow stage may require stacking above/below an earlier label.
-          for (const box of placed) candidates.push([centerX, box.y - lh - 6], [centerX, box.bottom + 6]);
-          let tx = 8, ty = 8, best = Infinity;
+          for (const box of placed) {
+            candidates.push([centerX, box.y - lh - 6], [centerX, box.bottom + 6]);
+          }
+          let tx = 10, ty = 10, best = Infinity;
           for (const [cx, cy] of candidates) {
-            const x = Math.round(Math.max(8, Math.min(w - lw - 8, cx)) * 2) / 2;
-            const y = Math.round(Math.max(8, Math.min(h - lh - 40, cy)) * 2) / 2;
-            const collision = placed.some(box => x < box.right + 5 && x + lw + 5 > box.x
-              && y < box.bottom + 5 && y + lh + 5 > box.y);
-            const covers = points.some(q => x < q.x + q.r && x + lw > q.x - q.r
-              && y < q.y + q.r && y + lh > q.y - q.r);
+            const x = Math.round(Math.max(10, Math.min(w - lw - 10, cx)) * 2) / 2;
+            const y = Math.round(Math.max(10, Math.min(h - lh - 58, cy)) * 2) / 2;
+            const collision = placed.some(box => x < box.right + 6 && x + lw + 6 > box.x && y < box.bottom + 6 && y + lh + 6 > box.y);
+            const covers = projectedStars.some(q => x < q.x + q.r + 4 && x + lw > q.x - q.r - 4 && y < q.y + q.r + 4 && y + lh > q.y - q.r - 4);
             const score = (collision ? 2 : 0) + (covers ? 1 : 0);
             if (score < best) { tx = x; ty = y; best = score; }
             if (!score) break;
           }
           placed.push({ x: tx, y: ty, right: tx + lw, bottom: ty + lh });
           const zi = String(Math.round(100 - p.z * 10));
-          const prevPos = lastNodePos[p.id];
+          const prevPos = lastNodePos[id];
           if (tx !== prevPos.tx || ty !== prevPos.ty) {
             b.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
             prevPos.tx = tx;
@@ -723,29 +1019,28 @@
           }
         }
 
+        // Preserve exact data-active-pulses attribute contract
         const activeStr = nodesList.filter(n => n.active).map(n => n.id).join(',');
         if (activeStr !== lastActivePulses) {
           root.dataset.activePulses = activeStr;
           lastActivePulses = activeStr;
         }
 
-        // Update floating route badges via compositor-only transform
+        // Floating route badges at midpoints of active tidal bridges
         const labelSpecs = [
-          ['dispatch', tracks.dispatch, 0.5, -18, dispLit],
-          ['receipt', tracks.receipt, 0.52, 18, recLit],
-          ['consult', tracks.consultHub, 0.52, -16, consLit],
+          ['dispatch', disp.mid, -14, disp.active],
+          ['receipt', rec.mid, 14, rec.active],
+          ['consult', consH.active ? consH.mid : consBack.mid, -14, consH.active || consBack.active],
         ];
-        for (const [key, fn, u, dy, isLit] of labelSpecs) {
+        for (const [key, pt, dy, isLit] of labelSpecs) {
           const el = routeEls[key];
           if (!el) continue;
-          const lit = !!isLit;
           const prev = lastRouteState[key] || { x: NaN, y: NaN, lit: null };
-          if (lit !== prev.lit) {
-            el.classList.toggle('lit', lit);
-            prev.lit = lit;
+          if (isLit !== prev.lit) {
+            el.classList.toggle('lit', isLit);
+            prev.lit = isLit;
           }
-          if (lit || Number.isNaN(prev.x)) {
-            const pt = project(fn(u), w, h);
+          if (isLit || Number.isNaN(prev.x)) {
             const rx = Math.round(pt.x * 2) / 2;
             const ry = Math.round((pt.y + dy) * 2) / 2;
             if (rx !== prev.x || ry !== prev.y) {
@@ -755,6 +1050,11 @@
             }
           }
           lastRouteState[key] = prev;
+        }
+
+        if (clock - lastEraStamp > 450) {
+          lastEraStamp = clock;
+          updateEraBadge();
         }
       }
 
@@ -782,6 +1082,8 @@
         const pKey = { normal: 'pressureNormal', warning: 'pressureWarning', critical: 'pressureCritical' }[n.pressure] || 'pressureUnknown';
         const activity = i18n.activityLabel(n);
         const pool = i18n.quotaPool(n);
+        const body = physics?.bodies?.[n.id];
+        const speed = body ? Math.hypot(body.vel[0], body.vel[1], body.vel[2]).toFixed(2) : '—';
         const satsHtml = n.satellites?.length
           ? `<ul>${n.satellites.map(s => `<li><strong>${esc(s.id)}</strong> · ${esc(s.label)}</li>`).join('')}</ul>`
           : `<p class="empty-note">${t('orbitNoSat')}</p>`;
@@ -796,7 +1098,7 @@
             <div><dt>${t('remaining')}</dt><dd>${pct}</dd></div>
             <div><dt>${t(activity ? 'agyActivity' : 'burnRate')}</dt><dd>${activity || burn}</dd></div>
             <div><dt>${t(activity ? 'agyWindow' : 'eta')}</dt><dd>${activity ? esc(i18n.quotaWindow(n)) : eta}</dd></div>
-            <div><dt>${t('satellites')}</dt><dd>${i18n.sessionCount(n)}</dd></div>
+            <div><dt>${t('satellites')}</dt><dd>${i18n.sessionCount(n)} · v=${speed}</dd></div>
           </dl>
           ${pool ? `<p class="empty-note">agy · ${esc(pool)}</p>` : ''}
           <div class="orbit-sats">
@@ -834,6 +1136,12 @@
         const lang = i18n.getLang();
         root.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
         $('[data-action="pause"]').textContent = t(paused ? 'orbitResume' : 'orbitPause');
+        $('[data-action="well"]').setAttribute('aria-pressed', String(showWell));
+        const curRegime = physics ? physics.getRegime() : 'chaos';
+        root.querySelectorAll('[data-regime]').forEach(btn => {
+          btn.setAttribute('aria-pressed', String(btn.dataset.regime === curRegime));
+        });
+
         demoBadge.hidden = !state?.is_demo;
         syncEl.textContent = offline
           ? t('statusOffline')
@@ -848,7 +1156,8 @@
           const n = state?.nodes?.find(item => item.id === id);
           const activity = i18n.activityLabel(n);
           const satCount = n?.concurrent ? ` · ${n.concurrent}` : '';
-          const nextHtml = `<strong>${esc(m.name)}${m.provider ? ` · ${esc(m.provider)}` : ''}</strong><small>${esc(activity || (lang === 'zh' ? m.role_zh : m.role_en))}${satCount}</small>`;
+          const pctStr = typeof n?.remaining_pct === 'number' ? ` ${Math.round(n.remaining_pct)}%` : '';
+          const nextHtml = `<strong><i class="star-dot"></i>${esc(m.name)}${m.provider ? ` · ${esc(m.provider)}` : ''}<em class="star-pct">${pctStr}</em></strong><small>${esc(activity || (lang === 'zh' ? m.role_zh : m.role_en))}${satCount}</small>`;
           if (nextHtml !== lastButtonHtml[id]) {
             b.innerHTML = nextHtml;
             lastButtonHtml[id] = nextHtml;
@@ -856,6 +1165,7 @@
           }
         }
         if (labelsChanged) measureNodeSizes();
+        updateEraBadge();
         renderDetail();
         renderEvents();
         invalidate();
@@ -874,9 +1184,23 @@
       });
 
       function resetView() {
-        yaw = -0.18; pitch = 0.16; zoom = 1.0; panX = 0; panY = 0; velocity = 0; tiltVelocity = 0;
+        yaw = -0.32;
+        pitch = 0.36;
+        zoom = 1.04;
+        panX = 0;
+        panY = 0;
+        velocity = 0;
+        tiltVelocity = 0;
+        if (physics) physics.reset();
         invalidate();
       }
+
+      $('.orbit-regime-group').onclick = e => {
+        const btn = e.target.closest('[data-regime]');
+        if (!btn || !physics) return;
+        physics.setRegime(btn.dataset.regime);
+        renderLabels();
+      };
 
       $('.orbit-tools').onclick = e => {
         const act = e.target.closest('button')?.dataset.action;
@@ -884,51 +1208,96 @@
         if (act === 'reset') resetView();
         if (act === 'in') { zoom = Math.min(2.4, zoom + 0.14); invalidate(); }
         if (act === 'out') { zoom = Math.max(0.6, zoom - 0.14); invalidate(); }
+        if (act === 'well') { showWell = !showWell; renderLabels(); }
+        if (act === 'perturb' && physics) {
+          physics.perturb((Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, 1.0);
+          renderLabels();
+        }
         if (act === 'pause') { paused = !paused; renderLabels(); }
       };
 
-      // Interactive pointer orbit & wheel zoom
+      // Interactive pointer orbit, direct star clicking, and Shift+Click gravitational perturbation
       stage.onpointerdown = e => {
-        if (e.button !== 0 || e.target.closest('.orbit-tools') || e.target.closest('.orbit-nodes button')) return;
-        velocity = 0; tiltVelocity = 0; suppressClick = false;
+        if (e.button !== 0 || e.target.closest('.orbit-tools') || e.target.closest('.orbit-regime-group') || e.target.closest('.orbit-nodes button')) return;
+        velocity = 0;
+        tiltVelocity = 0;
+        suppressClick = false;
         drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: e.timeStamp };
         stage.setPointerCapture(e.pointerId);
       };
       stage.onpointermove = e => {
-        if (!drag || e.pointerId !== drag.id) return;
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+
+        if (!drag) {
+          let hit = null;
+          for (let i = projectedStars.length - 1; i >= 0; i--) {
+            const p = projectedStars[i];
+            if (Math.hypot(mx - p.x, my - p.y) <= p.r + 10) {
+              hit = p.id;
+              break;
+            }
+          }
+          if (hit !== hoveredId) {
+            hoveredId = hit;
+            canvas.style.cursor = hit ? 'pointer' : 'grab';
+            invalidate();
+          }
+          return;
+        }
+        if (e.pointerId !== drag.id) return;
         const dx = e.clientX - drag.x;
         const dy = e.clientY - drag.y;
         if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4) suppressClick = true;
         const dt = Math.max(8, e.timeStamp - drag.t);
-        yaw -= dx / 180;
-        pitch = Math.max(-0.85, Math.min(0.85, pitch - dy / 180));
-        velocity = (-dx / 180) / dt;
-        tiltVelocity = (-dy / 180) / dt;
-        drag.x = e.clientX; drag.y = e.clientY; drag.t = e.timeStamp;
+        yaw -= dx / 185;
+        pitch = Math.max(-0.92, Math.min(1.05, pitch - dy / 185));
+        velocity = (-dx / 185) / dt;
+        tiltVelocity = (-dy / 185) / dt;
+        drag.x = e.clientX;
+        drag.y = e.clientY;
+        drag.t = e.timeStamp;
         invalidate();
       };
       const endDrag = e => {
         if (!drag || e.pointerId !== drag.id) return;
         if (stage.hasPointerCapture(drag.id)) stage.releasePointerCapture(drag.id);
+        if (!suppressClick) {
+          const rect = canvas.getBoundingClientRect();
+          const mx = e.clientX - rect.left;
+          const my = e.clientY - rect.top;
+          let hit = null;
+          for (let i = projectedStars.length - 1; i >= 0; i--) {
+            const p = projectedStars[i];
+            if (Math.hypot(mx - p.x, my - p.y) <= p.r + 12) {
+              hit = p.id;
+              break;
+            }
+          }
+          if (hit) {
+            choose(hit);
+          } else if (e.shiftKey && physics) {
+            const gx = ((mx / rect.width) - 0.5) * 3.0;
+            const gz = ((my / rect.height) - 0.5) * 3.0;
+            physics.perturb(gx, gz, 1.0);
+            renderLabels();
+          }
+        }
         drag = null;
       };
       stage.onpointerup = endDrag;
       stage.onpointercancel = endDrag;
+
       stage.addEventListener('wheel', e => {
         e.preventDefault();
         zoom = Math.max(0.6, Math.min(2.4, zoom * Math.exp(-e.deltaY * 0.002)));
         invalidate();
       }, { passive: false });
-      stage.addEventListener('dblclick', e => {
-        if (!e.target.closest('.orbit-tools')) resetView();
-      });
 
-      function hasActivity() {
-        if (state?.is_demo) return true;
-        if (state?.nodes?.some(n => n.active)) return true;
-        if (state?.links?.some(l => l.active)) return true;
-        return false;
-      }
+      stage.addEventListener('dblclick', e => {
+        if (!e.target.closest('.orbit-tools') && !e.target.closest('.orbit-regime-group')) resetView();
+      });
 
       function isHiddenOrCollapsed() {
         return !root.isConnected || document.hidden || !isInView || stage.clientWidth === 0 || stage.clientHeight === 0;
@@ -936,62 +1305,41 @@
 
       function targetFrameMs() {
         if (drag || Math.abs(velocity) + Math.abs(tiltVelocity) > 0.00002) return 16;
-        if (windowFocused) return hasActivity() ? 33 : 50;
-        return hasActivity() ? 250 : 1000;
+        if (windowFocused) return 24;
+        return 220;
       }
 
       function cancelScheduled() {
-        if (frameId) {
-          cancelAnimationFrame(frameId);
-          frameId = 0;
-        }
-        if (timerId) {
-          clearTimeout(timerId);
-          timerId = 0;
-        }
+        if (frameId) { cancelAnimationFrame(frameId); frameId = 0; }
+        if (timerId) { clearTimeout(timerId); timerId = 0; }
       }
 
       function scheduleNext(waitMs) {
         cancelScheduled();
-        if (isHiddenOrCollapsed()) {
-          previous = 0;
-          return;
-        }
-        if (waitMs <= 20) {
+        if (isHiddenOrCollapsed()) { previous = 0; return; }
+        if (waitMs <= 26) {
           frameId = requestAnimationFrame(tick);
         } else {
           timerId = setTimeout(() => {
             timerId = 0;
-            if (!isHiddenOrCollapsed()) {
-              frameId = requestAnimationFrame(tick);
-            } else {
-              previous = 0;
-            }
+            if (!isHiddenOrCollapsed()) frameId = requestAnimationFrame(tick);
+            else previous = 0;
           }, waitMs);
         }
       }
 
       function invalidate() {
         dirty = true;
-        if (isHiddenOrCollapsed()) {
-          cancelScheduled();
-          return;
-        }
+        if (isHiddenOrCollapsed()) { cancelScheduled(); return; }
         if (!frameId) {
-          if (timerId) {
-            clearTimeout(timerId);
-            timerId = 0;
-          }
+          if (timerId) { clearTimeout(timerId); timerId = 0; }
           frameId = requestAnimationFrame(tick);
         }
       }
 
       function tick(now) {
         frameId = 0;
-        if (isHiddenOrCollapsed()) {
-          previous = 0;
-          return;
-        }
+        if (isHiddenOrCollapsed()) { previous = 0; return; }
         const rawDt = previous ? Math.max(0, now - previous) : 16;
         const targetMs = targetFrameMs();
         if (!dirty && previous && rawDt < targetMs - 2) {
@@ -1000,19 +1348,27 @@
         }
         previous = now;
         const inertiaDt = Math.min(rawDt, 40);
-        const clockDt = Math.min(rawDt, 1200);
+        const simDt = Math.min(rawDt, 80) * 0.001;
+
         if (!drag && (Math.abs(velocity) + Math.abs(tiltVelocity) > 0.00002)) {
           const decay = Math.exp(-inertiaDt / 180);
           yaw += velocity * inertiaDt * 0.7;
-          pitch = Math.max(-0.85, Math.min(0.85, pitch + tiltVelocity * inertiaDt * 0.7));
+          pitch = Math.max(-0.92, Math.min(1.05, pitch + tiltVelocity * inertiaDt * 0.7));
           velocity *= decay;
           tiltVelocity *= decay;
           dirty = true;
         }
+
         if (!paused) {
-          clock += clockDt;
+          clock += Math.min(rawDt, 100);
+          // Very gentle observatory camera drift when hands-off for subtle 3D parallax
+          if (!drag && Math.abs(velocity) < 0.00002) {
+            yaw += simDt * 0.045;
+          }
+          if (physics) physics.step(simDt * 0.72);
           dirty = true;
         }
+
         if (dirty) {
           draw();
           dirty = false;
@@ -1024,45 +1380,32 @@
 
       const ro = new ResizeObserver(() => {
         measureNodeSizes();
-        if (isHiddenOrCollapsed()) {
-          cancelScheduled();
-        } else {
-          invalidate();
-        }
+        if (isHiddenOrCollapsed()) cancelScheduled();
+        else invalidate();
       });
       ro.observe(stage);
 
       if (typeof IntersectionObserver !== 'undefined') {
         const io = new IntersectionObserver(entries => {
           isInView = entries.some(e => e.isIntersecting);
-          if (isInView) {
-            invalidate();
-          } else {
-            cancelScheduled();
-            previous = 0;
-          }
+          if (isInView) invalidate();
+          else { cancelScheduled(); previous = 0; }
         }, { threshold: 0.01 });
         io.observe(stage);
       }
 
-      const mo = new MutationObserver(() => invalidate());
+      const mo = new MutationObserver(() => {
+        backdropCache.canvas = null;
+        invalidate();
+      });
       mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
       window.addEventListener('tribody-lang', renderLabels);
 
-      window.addEventListener('focus', () => {
-        windowFocused = true;
-        invalidate();
-      });
-      window.addEventListener('blur', () => {
-        windowFocused = false;
-      });
+      window.addEventListener('focus', () => { windowFocused = true; invalidate(); });
+      window.addEventListener('blur', () => { windowFocused = false; });
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden) {
-          cancelScheduled();
-          previous = 0;
-        } else {
-          invalidate();
-        }
+        if (document.hidden) { cancelScheduled(); previous = 0; }
+        else invalidate();
       });
 
       renderLabels();
@@ -1080,11 +1423,35 @@
               models[node.id].provider = node.provider ?? models[node.id].provider;
               models[node.id].role_en = node.role_en || models[node.id].role_en;
               models[node.id].role_zh = node.role_zh || models[node.id].role_zh;
-              models[node.id].color = node.color || models[node.id].color;
-              models[node.id].accent = node.accent || models[node.id].accent;
+              const upgraded = STELLAR_COLOR_UPGRADE[String(node.color || '').toUpperCase()];
+              if (upgraded) {
+                models[node.id].color = upgraded.color;
+                models[node.id].accent = upgraded.accent;
+              } else if (node.color) {
+                models[node.id].color = node.color;
+                models[node.id].accent = node.accent || models[node.id].accent;
+              }
             }
           }
+          if (physics) {
+            physics.setTelemetry(orbitState.nodes || [], orbitState.links || []);
+          }
           renderLabels();
+        },
+        focusStar(id) {
+          if (models[id]) choose(id);
+        },
+        setRegime(next) {
+          if (physics) {
+            physics.setRegime(next);
+            renderLabels();
+          }
+        },
+        perturb() {
+          if (physics) {
+            physics.perturb(0, 0, 1.0);
+            renderLabels();
+          }
         },
         offline() {
           offline = true;

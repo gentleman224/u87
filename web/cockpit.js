@@ -1,15 +1,23 @@
-/* TriBody Web App Cockpit controller:
- * Full-page Three-Body supervision + Web-App Menu-Bar Dropdown + iPad LAN modal + ⌘K palette.
- * Deliberately excludes per-agent direct-chat steering so supervision stays crisp and uncluttered.
+/* TriBody Celestial Observatory Cockpit Controller
+ * Coordinates the 3D Gravitational Observatory, Stellar Quota Strip,
+ * Division Strategy & Mutual Review Studio, Task Pipeline, Analytics, and Modals.
  */
 (() => {
   'use strict';
 
   const i18n = window.TriBodyI18n;
+  const apiClient = window.TriBodyApi;
   const t = k => i18n.t(k);
   const $ = id => document.getElementById(id);
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const compact = n => Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 2 }).format(n || 0);
+
+  const COLOR_UPGRADE = {
+    '#3B82F6': '#68A8FF',
+    '#10A37F': '#3AD6B4',
+    '#D97757': '#E89558',
+  };
+  const starColor = c => COLOR_UPGRADE[String(c || '').toUpperCase()] || c || '#68A8FF';
 
   let state = null;
   let tokenDays = 7;
@@ -28,6 +36,12 @@
   }
 
   const orbitScene = window.TriBodyOrbit.mount($('orbitMount'), { standalone: false });
+  const strategyStudio = window.TriBodyStrategy
+    ? window.TriBodyStrategy.mount($('strategyMount'), {
+        onSaved: () => refresh(),
+        onToast: msg => showToast(msg),
+      })
+    : null;
 
   function showToast(msg) {
     const el = $('toast');
@@ -38,6 +52,7 @@
   }
 
   async function api(path, opts = {}) {
+    if (apiClient) return apiClient.request(path, opts);
     const res = await fetch(path, {
       cache: 'no-store',
       headers: opts.body ? { 'Content-Type': 'application/json' } : undefined,
@@ -98,6 +113,7 @@
       b.setAttribute('aria-pressed', String(b.dataset.setLang === lang));
     });
     $('starterPromptBox').value = t('starterPrompt');
+    if (strategyStudio) strategyStudio.rerender();
     if (state) renderAll();
   }
 
@@ -149,6 +165,7 @@
     $('popoverCalibrate').hidden = ro || !roleSelect.value;
     $('quotaForm').querySelector('button[type=submit]').disabled = $('popoverCalibrate').hidden;
     $('quotaGrid').innerHTML = nodes.map(n => {
+      const col = starColor(n.color);
       const activity = i18n.activityLabel(n);
       const pool = i18n.quotaPool(n);
       const windowLabel = i18n.quotaWindow(n);
@@ -159,7 +176,7 @@
       const resetTxt = formatCountdown(n.resets_at);
       const pKey = { normal: 'pressureNormal', warning: 'pressureWarning', critical: 'pressureCritical' }[n.pressure] || 'pressureUnknown';
       return `
-        <article class="quota-card" style="--card-accent:${esc(n.color)}">
+        <article class="quota-card" data-focus-star="${esc(n.id)}" style="--card-accent:${esc(col)}">
           <div class="quota-head">
             <div class="quota-name">
               <span class="role-orb"></span>
@@ -169,7 +186,7 @@
             <span class="pressure-tag" data-pressure="${esc(n.pressure)}">${t(pKey)}</span>
           </div>
           <div class="quota-ring-layout">
-            ${svgRing(n.remaining_pct, n.color, n.pressure)}
+            ${svgRing(n.remaining_pct, col, n.pressure)}
             <div class="quota-details">
               <div class="quota-stats">
                 ${activity ? `
@@ -200,13 +217,11 @@
     const roles = state?.config?.roles || {};
     const ro = !!state?.read_only_client;
 
-    // Compact 3-dot pill in the topbar
     $('menuBarSummary').innerHTML = nodes.map(n => {
       const pct = typeof n.remaining_pct === 'number' ? `${Math.round(n.remaining_pct)}%` : '—';
-      return `<span class="menubar-mini-dot"><i style="background:${esc(n.color)}"></i>${pct}</span>`;
+      return `<span class="menubar-mini-dot"><i style="background:${esc(starColor(n.color))}"></i>${pct}</span>`;
     }).join('');
 
-    // Popover header
     $('popoverStatus').textContent = pending.length
       ? t('popoverPending').replace('{n}', pending.length)
       : running.length
@@ -216,12 +231,12 @@
       ? new Date(state.server_time).toLocaleTimeString(i18n.getLang() === 'zh' ? 'zh-CN' : 'en-GB', { hour: '2-digit', minute: '2-digit' })
       : '';
 
-    // 3 mini SVG rings
     $('popoverRings').innerHTML = nodes.map(n => {
+      const col = starColor(n.color);
       const burn = typeof n.burn_rate_pct_per_h === 'number' ? `−${n.burn_rate_pct_per_h.toFixed(1)}%/h` : formatCountdown(n.resets_at);
       return `
         <div class="popover-ring-item">
-          ${svgRing(n.remaining_pct, n.color, n.pressure)}
+          ${svgRing(n.remaining_pct, col, n.pressure)}
           <strong>${esc(n.name)}</strong>
           <small>${esc(i18n.activityLabel(n) || burn)}</small>
           ${i18n.quotaPool(n) ? `<small>${esc(i18n.quotaPool(n))}</small>` : ''}
@@ -229,7 +244,6 @@
       `;
     }).join('');
 
-    // Top pending decision inside popover
     const decEl = $('popoverDecision');
     if (pending.length) {
       const top = pending[0];
@@ -246,10 +260,9 @@
       decEl.hidden = true;
     }
 
-    // Active running tasks with charge-bar background
     $('popoverTasks').innerHTML = running.length
       ? running.slice(0, 5).map(tk => {
-          const color = roles[tk.owner]?.color || '#22d3ee';
+          const color = starColor(roles[tk.owner]?.color);
           const pct = Math.max(8, Math.min(100, Number(tk.progress) || 50));
           return `
             <button type="button" class="popover-task-row" style="--row-color:${esc(color)}" data-inspect-task="${esc(tk.task_id)}">
@@ -330,6 +343,7 @@
       blocked: t('statusBlocked'),
     }[s] || s);
 
+    const stageOrder = ['intake', 'plan', 'execute', 'review', 'done'];
     const stageLabel = s => ({
       intake: t('stageIntake'),
       plan: t('stagePlan'),
@@ -340,9 +354,15 @@
 
     $('tasksList').innerHTML = tasks.map(task => {
       const rInfo = roles[task.owner] || {};
-      const color = rInfo.color || '#22d3ee';
+      const color = starColor(rInfo.color);
       const pct = Math.max(0, Math.min(100, Number(task.progress) || 50));
       const canMutate = !ro && !state.is_demo && task.status !== 'done';
+      const curStageIdx = Math.max(0, stageOrder.indexOf(task.status === 'done' ? 'done' : (task.stage || 'execute')));
+      const pipelineHtml = stageOrder.map((st, idx) => {
+        const cls = idx < curStageIdx ? 'passed' : idx === curStageIdx ? 'current' : '';
+        return `<span class="pipe-step ${cls}" title="${esc(stageLabel(st))}"></span>`;
+      }).join('');
+
       return `
         <article class="task-row" style="--task-color:${esc(color)}">
           <div class="task-charge-strip" style="width:${pct}%"></div>
@@ -353,6 +373,7 @@
             </div>
             <span class="badge" data-status="${esc(task.status)}">${esc(statusLabel(task.status))} · ${pct}%</span>
           </div>
+          <div class="task-pipeline" aria-hidden="true">${pipelineHtml}</div>
           <div class="task-meta">
             <span>${esc(task.task_id)}</span>
             <span>${esc(rInfo.name || task.owner)}</span>
@@ -438,7 +459,7 @@
       return `
         <div class="role-edit-card">
           <div class="quota-name">
-            <span class="role-orb" style="background:${esc(r.color || '#3B82F6')}"></span>
+            <span class="role-orb" style="background:${esc(starColor(r.color))}"></span>
             <strong>${id.toUpperCase()}</strong>
           </div>
           <label>${t('fieldName')}<input name="${id}_name" value="${esc(r.name || id)}"></label>
@@ -475,6 +496,7 @@
     renderFeeds();
     renderRoleCustomizer();
     orbitScene.update(state?.orbit);
+    if (strategyStudio) strategyStudio.update(state);
   }
 
   async function loadTokens() {
@@ -488,9 +510,9 @@
       const roles = state?.config?.roles || {};
       const ids = ['hub', 'executor', 'advisor'];
       const colors = {
-        hub: roles.hub?.color || '#3B82F6',
-        executor: roles.executor?.color || '#10A37F',
-        advisor: roles.advisor?.color || '#D97757',
+        hub: starColor(roles.hub?.color || '#68A8FF'),
+        executor: starColor(roles.executor?.color || '#3AD6B4'),
+        advisor: starColor(roles.advisor?.color || '#E89558'),
       };
       const names = {
         hub: roles.hub?.name || 'Hub',
@@ -508,7 +530,7 @@
         const a0 = start + trim;
         const a1 = angle - trim;
         const pt = a => `${(100 + 80 * Math.cos(a)).toFixed(2)} ${(100 + 80 * Math.sin(a)).toFixed(2)}`;
-        return `<path d="M ${pt(a0)} A 80 80 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${pt(a1)}" fill="none" stroke="${colors[id]}" stroke-width="18" stroke-linecap="round"/>`;
+        return `<path d="M ${pt(a0)} A 80 80 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${pt(a1)}" fill="none" stroke="${colors[id]}" stroke-width="16" stroke-linecap="round"/>`;
       }).join('');
 
       $('donutWrap').innerHTML = `
@@ -536,12 +558,12 @@
       const grid = [0, 0.5, 1].map(f => `<path d="M ${left} ${190 - f * 170} H ${w - 10}"/><text x="4" y="${194 - f * 170}">${compact(maxVal * f)}</text>`).join('');
       const bars = series.map((r, idx) => {
         const x = left + (idx + 0.5) * step;
-        const bw = Math.min(26, step * 0.58);
+        const bw = Math.min(24, step * 0.56);
         let y = 190;
         const segs = ids.map(id => {
           const h = 170 * (r[id] || 0) / maxVal;
           y -= h;
-          return h > 0.5 ? `<rect x="${(x - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, h - 1).toFixed(1)}" rx="2" fill="${colors[id]}"/>` : '';
+          return h > 0.5 ? `<rect x="${(x - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, h - 1.5).toFixed(1)}" rx="3" fill="${colors[id]}"/>` : '';
         }).join('');
         return `<g>${segs}<text x="${x.toFixed(1)}" y="208" text-anchor="middle">${esc(r.label)}</text></g>`;
       }).join('');
@@ -595,11 +617,16 @@
     const isAction = raw.startsWith('>');
     const needle = (isAction ? raw.slice(1) : raw).trim();
     const actions = [
+      ['> Perturb Three-Body Gravity (P)', () => orbitScene.perturb()],
+      ['> Regime: Chaotic Era (乱纪元)', () => orbitScene.setRegime('chaos')],
+      ['> Regime: Figure-8 Resonance (恒纪元)', () => orbitScene.setRegime('stable')],
+      ['> Regime: Syzygy Alignment (三星连珠)', () => orbitScene.setRegime('syzygy')],
+      ['> Open Division Strategy Studio (2)', () => document.querySelector('[data-tab="strategy"]').click()],
       ['> Toggle Menu-Bar HUD (M)', () => toggleMenuBar()],
       ['> Toggle Demo / Live Mode (D)', () => $('demoToggle').click()],
       ['> Switch Theme (T)', () => $('themeBtn').click()],
       ['> Open iPad / LAN Supervision', () => openLanModal()],
-      ['> Open Fullscreen 3D Orbit', () => window.open('/orbit', '_blank')],
+      ['> Open Fullscreen 3D Observatory', () => window.open('/orbit', '_blank')],
       ...($('popoverCalibrate').hidden ? [] : [['> Calibrate Role Quota', () => $('quotaDialog').showModal()]]),
       ['> New Task (N)', () => $('newTaskDialog').showModal()],
     ];
@@ -637,11 +664,8 @@
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      clearTimeout(pollTimer);
-    } else {
-      refresh();
-    }
+    if (document.hidden) clearTimeout(pollTimer);
+    else refresh();
   });
 
   // Event bindings
@@ -699,8 +723,9 @@
     btn.onclick = () => {
       activeTab = btn.dataset.tab;
       document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === activeTab)));
-      ['overview', 'usage', 'setup'].forEach(name => { $(`tab-${name}`).hidden = name !== activeTab; });
+      ['overview', 'strategy', 'usage', 'setup'].forEach(name => { $(`tab-${name}`).hidden = name !== activeTab; });
       if (activeTab === 'usage') loadTokens();
+      if (activeTab === 'strategy' && strategyStudio && state) strategyStudio.update(state);
     };
   });
 
@@ -730,6 +755,18 @@
   $('taskSearch').oninput = e => { filterQuery = e.target.value; renderTasks(); };
 
   document.addEventListener('click', async e => {
+    const editQ = e.target.closest('[data-edit-quota]');
+    if (editQ) {
+      e.stopPropagation();
+      $('quotaForm').elements.namedItem('role').value = editQ.dataset.editQuota;
+      $('quotaDialog').showModal();
+      return;
+    }
+    const focusCard = e.target.closest('[data-focus-star]');
+    if (focusCard && !e.target.closest('button')) {
+      orbitScene.focusStar(focusCard.dataset.focusStar);
+      return;
+    }
     const copyBtn = e.target.closest('[data-copy-text]');
     if (copyBtn) {
       try { await navigator.clipboard.writeText(copyBtn.dataset.copyText); showToast(t('copied')); } catch {}
@@ -759,11 +796,6 @@
       await api('/api/tasks/update', { method: 'POST', body: JSON.stringify({ task_id: rwBtn.dataset.taskRework, status: 'in_progress', rework_count: (tk?.rework_count || 0) + 1 }) });
       await refresh();
       return;
-    }
-    const editQ = e.target.closest('[data-edit-quota]');
-    if (editQ) {
-      $('quotaForm').elements.namedItem('role').value = editQ.dataset.editQuota;
-      $('quotaDialog').showModal();
     }
   });
 
@@ -839,8 +871,10 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (key === 'm') { e.preventDefault(); toggleMenuBar(); }
     else if (key === '1') document.querySelector('[data-tab="overview"]').click();
-    else if (key === '2') document.querySelector('[data-tab="usage"]').click();
-    else if (key === '3') document.querySelector('[data-tab="setup"]').click();
+    else if (key === '2') document.querySelector('[data-tab="strategy"]').click();
+    else if (key === '3') document.querySelector('[data-tab="usage"]').click();
+    else if (key === '4') document.querySelector('[data-tab="setup"]').click();
+    else if (key === 'p') orbitScene.perturb();
     else if (key === 'r') refresh();
     else if (key === 't') $('themeBtn').click();
     else if (key === 'd' && !$('demoToggle').disabled) $('demoToggle').click();

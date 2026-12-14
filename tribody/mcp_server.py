@@ -48,8 +48,8 @@ from .strategy import (
 from .verify import DEFAULT_ALLOWED_PREFIXES, create_receipt, snapshot_hash, verify_receipt
 from .worker import command as worker_command
 
-SERVER_NAME = "tribody"
-SERVER_TITLE = "3BP Multi-Agent Orchestration MCP Server"
+SERVER_NAME = "3bp"
+SERVER_TITLE = "3bp mcp"
 SERVER_VERSION = "1.0.0"
 
 SUPPORTED_PROTOCOL_VERSIONS = (
@@ -75,11 +75,11 @@ SERVER_INSTRUCTIONS = (
     "then confirm=true with route_id and idempotency_key.\n\n"
     "Operational rules:\n"
     "- Pass `workspace` (absolute path to the active project) whenever working outside the default CWD.\n"
-    "- Never bypass preview: call `tribody_dispatch_task` with `confirm=false` first, verify the route, "
+    "- Never bypass preview: call `3bp_dispatch_task` with `confirm=false` first, verify the route, "
     "then call again with `confirm=true`, `route_id`, and a unique `idempotency_key`.\n"
     "- Respect recursion guards (`TRIBODY_MCP_CALL_DEPTH`, `lineage`): never dispatch cyclic A->B->A loops.\n"
     "- Codex quota is strictly isolated and never inferred from Antigravity's shared Claude/GPT pool.\n"
-    "- For verified completion, run `tribody_verify_receipt` to capture/check a deterministic SHA-256 snapshot."
+    "- For verified completion, run `3bp_verify_receipt` to capture/check a deterministic SHA-256 snapshot."
 )
 
 # Named presets aligned with web/strategy.js and tribody/strategy.py (all pass strategy.validate).
@@ -565,7 +565,7 @@ class TriBodyMCPServer:
         roles = ["hub", "executor", "advisor", "gemini", "codex", "claude"]
         return [
             {
-                "name": "tribody_get_status",
+                "name": "3bp_get_status",
                 "title": "Get 3BP Quotas, Activity & Availability",
                 "description": (
                     "Query live/cached quotas, busy/idle activity states, role availability (ready/low/blocked/unknown), "
@@ -584,7 +584,7 @@ class TriBodyMCPServer:
                 "annotations": {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True},
             },
             {
-                "name": "tribody_create_task",
+                "name": "3bp_create_task",
                 "title": "Create or Decompose a Natural-Language Task",
                 "description": (
                     "Create a structured single-axis task or decompose a natural-language goal into structured subtasks "
@@ -628,7 +628,7 @@ class TriBodyMCPServer:
                 "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False},
             },
             {
-                "name": "tribody_get_strategy",
+                "name": "3bp_get_strategy",
                 "title": "Inspect Active Division Strategy & Presets",
                 "description": (
                     "Inspect the active versioned role/domain division strategy, revision digest, mutual-review rules, "
@@ -644,7 +644,7 @@ class TriBodyMCPServer:
                 "annotations": {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True},
             },
             {
-                "name": "tribody_update_strategy",
+                "name": "3bp_update_strategy",
                 "title": "Switch Preset or Customize Division Strategy",
                 "description": (
                     "Switch to a named division preset (gemini_codex_default, balanced_three_body, engineering_sprint, "
@@ -688,12 +688,12 @@ class TriBodyMCPServer:
                 "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False},
             },
             {
-                "name": "tribody_route_task",
+                "name": "3bp_route_task",
                 "title": "Recommend Intelligent Multi-Agent Route",
                 "description": (
                     "Compute a read-only routing recommendation using the active strategy, live quotas, busy/idle states, "
                     "and priority. Supports bidirectional coordination (Gemini or Codex as caller) and returns a bound route_id "
-                    "ready for tribody_dispatch_task."
+                    "ready for 3bp_dispatch_task."
                 ),
                 "inputSchema": {
                     "type": "object",
@@ -712,7 +712,7 @@ class TriBodyMCPServer:
                 "annotations": {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True},
             },
             {
-                "name": "tribody_dispatch_task",
+                "name": "3bp_dispatch_task",
                 "title": "Preview or Confirm Bidirectional Task Dispatch",
                 "description": (
                     "Bidirectionally dispatch a task via the 3BP scheduler. Defaults to confirm=false (safe dry-run preview "
@@ -749,7 +749,7 @@ class TriBodyMCPServer:
                 "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False},
             },
             {
-                "name": "tribody_request_review",
+                "name": "3bp_request_review",
                 "title": "Request Cross-Model Handoff & Mutual Review",
                 "description": (
                     "Submit a task for independent cross-model review (author_role != reviewer_role). Enforces brief size "
@@ -776,7 +776,7 @@ class TriBodyMCPServer:
                 "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False},
             },
             {
-                "name": "tribody_submit_review_verdict",
+                "name": "3bp_submit_review_verdict",
                 "title": "Submit Cross-Model Review Verdict",
                 "description": (
                     "Record an independent reviewer verdict (approved, changes_requested, or escalate_advisor). "
@@ -801,7 +801,7 @@ class TriBodyMCPServer:
                 "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False},
             },
             {
-                "name": "tribody_verify_receipt",
+                "name": "3bp_verify_receipt",
                 "title": "Create or Verify Deterministic Workspace Receipt",
                 "description": (
                     "Compute a deterministic SHA-256 workspace snapshot hash, generate a receipt JSON artifact, or run "
@@ -828,7 +828,7 @@ class TriBodyMCPServer:
                 "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
             },
             {
-                "name": "tribody_list_tasks",
+                "name": "3bp_list_tasks",
                 "title": "List 3BP Tasks, Runs & Pending Decisions",
                 "description": (
                     "List tracked tasks with optional filters by status, owner, project, or workflow state, "
@@ -848,7 +848,7 @@ class TriBodyMCPServer:
                 "annotations": {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True},
             },
             {
-                "name": "tribody_get_task",
+                "name": "3bp_get_task",
                 "title": "Inspect Task Progress, Reviews & Receipts",
                 "description": (
                     "Inspect full telemetry for a single task_id: workflow state machine, review history, linked sessions, "
@@ -865,7 +865,7 @@ class TriBodyMCPServer:
                 "annotations": {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True},
             },
             {
-                "name": "tribody_control_task",
+                "name": "3bp_control_task",
                 "title": "Pause, Resume, Cancel, or Request Bounded Rework",
                 "description": (
                     "Control task lifecycle safely: pause, resume, cancel (requires confirm=true for active running tasks), "
@@ -890,25 +890,25 @@ class TriBodyMCPServer:
     def resource_definitions(self) -> list[dict[str, Any]]:
         return [
             {
-                "uri": "tribody://state",
+                "uri": "mcp://3bp/state",
                 "name": "3BP State Overview",
                 "description": "Compact snapshot of 3BP quotas, availability, routing recommendation, active tasks, decisions, and safety guards.",
                 "mimeType": "application/json",
             },
             {
-                "uri": "tribody://strategy",
+                "uri": "mcp://3bp/strategy",
                 "name": "3BP Division Strategy",
                 "description": "Active role/domain division strategy, revision hash, thresholds, and named presets.",
                 "mimeType": "application/json",
             },
             {
-                "uri": "tribody://quotas",
+                "uri": "mcp://3bp/quotas",
                 "name": "3BP Quotas & Activity",
                 "description": "Live/cached quotas, busy/idle activity states, advisor 5h gate budget, and Codex isolation metadata.",
                 "mimeType": "application/json",
             },
             {
-                "uri": "tribody://tasks",
+                "uri": "mcp://3bp/tasks",
                 "name": "3BP Task Queue",
                 "description": "Current task list with workflow states, rework counts, and receipt verification summaries.",
                 "mimeType": "application/json",
@@ -1418,7 +1418,7 @@ class TriBodyMCPServer:
                     "blocked_by_route": plan["blocked"],
                 },
                 "next_step": {
-                    "tool": "tribody_dispatch_task",
+                    "tool": "3bp_dispatch_task",
                     "required_args": {
                         "title": title,
                         "domain": domain,
@@ -2151,11 +2151,11 @@ class TriBodyMCPServer:
             }
 
     def _read_resource(self, uri: str) -> dict[str, Any]:
-        if uri == "tribody://state":
+        if uri == "mcp://3bp/state":
             return self._tool_get_status({})
-        if uri == "tribody://strategy":
+        if uri == "mcp://3bp/strategy":
             return self._tool_get_strategy({})
-        if uri == "tribody://quotas":
+        if uri == "mcp://3bp/quotas":
             status = self._tool_get_status({})
             return {
                 "server_time": status["server_time"],
@@ -2165,7 +2165,7 @@ class TriBodyMCPServer:
                 "codex_quota_isolation": status["codex_quota_isolation"],
                 "advisor_gate_budget": status["advisor_gate_budget"],
             }
-        if uri == "tribody://tasks":
+        if uri == "mcp://3bp/tasks":
             return self._tool_list_tasks({"limit": 50})
         raise KeyError(f"unknown resource uri: {uri}")
 
@@ -2175,18 +2175,18 @@ class TriBodyMCPServer:
 
     def _handlers(self) -> dict[str, Callable[[dict[str, Any]], dict[str, Any]]]:
         return {
-            "tribody_get_status": self._tool_get_status,
-            "tribody_create_task": self._tool_create_task,
-            "tribody_get_strategy": self._tool_get_strategy,
-            "tribody_update_strategy": self._tool_update_strategy,
-            "tribody_route_task": self._tool_route_task,
-            "tribody_dispatch_task": self._tool_dispatch_task,
-            "tribody_request_review": self._tool_request_review,
-            "tribody_submit_review_verdict": self._tool_submit_review_verdict,
-            "tribody_verify_receipt": self._tool_verify_receipt,
-            "tribody_list_tasks": self._tool_list_tasks,
-            "tribody_get_task": self._tool_get_task,
-            "tribody_control_task": self._tool_control_task,
+            "3bp_get_status": self._tool_get_status,
+            "3bp_create_task": self._tool_create_task,
+            "3bp_get_strategy": self._tool_get_strategy,
+            "3bp_update_strategy": self._tool_update_strategy,
+            "3bp_route_task": self._tool_route_task,
+            "3bp_dispatch_task": self._tool_dispatch_task,
+            "3bp_request_review": self._tool_request_review,
+            "3bp_submit_review_verdict": self._tool_submit_review_verdict,
+            "3bp_verify_receipt": self._tool_verify_receipt,
+            "3bp_list_tasks": self._tool_list_tasks,
+            "3bp_get_task": self._tool_get_task,
+            "3bp_control_task": self._tool_control_task,
         }
 
     def _ok(self, msg_id: Any, result: dict[str, Any]) -> dict[str, Any]:
@@ -2330,7 +2330,7 @@ class TriBodyMCPServer:
                     with contextlib.redirect_stdout(err_stream):
                         response = self.handle_message(message)
                 except Exception as exc:
-                    err_stream.write(f"[tribody-mcp] unhandled error: {type(exc).__name__}: {exc}\n")
+                    err_stream.write(f"[3bp-mcp] unhandled error: {type(exc).__name__}: {exc}\n")
                     err_stream.flush()
                     if isinstance(message, dict) and "id" not in message:
                         response = None

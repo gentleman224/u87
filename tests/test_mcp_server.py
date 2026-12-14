@@ -77,7 +77,7 @@ class TestMCPProtocolAndStdio(unittest.TestCase):
         assert init_resp is not None
         result = init_resp["result"]
         self.assertEqual(result["protocolVersion"], "2025-06-18")
-        self.assertEqual(result["serverInfo"]["name"], "tribody")
+        self.assertEqual(result["serverInfo"]["name"], "3bp")
         self.assertIn("tools", result["capabilities"])
         self.assertIn("resources", result["capabilities"])
         self.assertEqual(result["instructions"], SERVER_INSTRUCTIONS)
@@ -96,18 +96,18 @@ class TestMCPProtocolAndStdio(unittest.TestCase):
         tools = tools_resp["result"]["tools"]
         names = {t["name"] for t in tools}
         expected = {
-            "tribody_get_status",
-            "tribody_create_task",
-            "tribody_get_strategy",
-            "tribody_update_strategy",
-            "tribody_route_task",
-            "tribody_dispatch_task",
-            "tribody_request_review",
-            "tribody_submit_review_verdict",
-            "tribody_verify_receipt",
-            "tribody_list_tasks",
-            "tribody_get_task",
-            "tribody_control_task",
+            "3bp_get_status",
+            "3bp_create_task",
+            "3bp_get_strategy",
+            "3bp_update_strategy",
+            "3bp_route_task",
+            "3bp_dispatch_task",
+            "3bp_request_review",
+            "3bp_submit_review_verdict",
+            "3bp_verify_receipt",
+            "3bp_list_tasks",
+            "3bp_get_task",
+            "3bp_control_task",
         }
         self.assertEqual(names, expected)
         for tool in tools:
@@ -117,7 +117,7 @@ class TestMCPProtocolAndStdio(unittest.TestCase):
         res_list = self.server.handle_message({"jsonrpc": "2.0", "id": 4, "method": "resources/list"})
         assert res_list is not None
         uris = {r["uri"] for r in res_list["result"]["resources"]}
-        self.assertEqual(uris, {"tribody://state", "tribody://strategy", "tribody://quotas", "tribody://tasks"})
+        self.assertEqual(uris, {"mcp://3bp/state", "mcp://3bp/strategy", "mcp://3bp/quotas", "mcp://3bp/tasks"})
 
         for uri in uris:
             read_resp = self.server.handle_message({"jsonrpc": "2.0", "id": 5, "method": "resources/read", "params": {"uri": uri}})
@@ -135,7 +135,7 @@ class TestMCPProtocolAndStdio(unittest.TestCase):
             -32602,
         )
         self.assertEqual(
-            self.server.handle_message({"jsonrpc": "2.0", "id": 8, "method": "resources/read", "params": {"uri": "tribody://nope"}})["error"]["code"],
+            self.server.handle_message({"jsonrpc": "2.0", "id": 8, "method": "resources/read", "params": {"uri": "mcp://3bp/nope"}})["error"]["code"],
             -32002,
         )
 
@@ -153,7 +153,7 @@ class TestMCPProtocolAndStdio(unittest.TestCase):
             "not-valid-json",
             json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}}),
             json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
-            json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "tribody_get_status", "arguments": {}}}),
+            json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "3bp_get_status", "arguments": {}}}),
         ]
         stdin = io.StringIO("\n".join(frames) + "\n")
         stdout = io.StringIO()
@@ -189,8 +189,8 @@ class TestMCPProtocolAndStdio(unittest.TestCase):
             {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "clientInfo": {"name": "codex", "version": "1"}}},
             {"jsonrpc": "2.0", "method": "notifications/initialized"},
             {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
-            {"jsonrpc": "2.0", "id": 3, "method": "resources/read", "params": {"uri": "tribody://state"}},
-            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "tribody_route_task", "arguments": {"title": "Refactor auth middleware"}}},
+            {"jsonrpc": "2.0", "id": 3, "method": "resources/read", "params": {"uri": "mcp://3bp/state"}},
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "3bp_route_task", "arguments": {"title": "Refactor auth middleware"}}},
         ]
         assert proc.stdin is not None
         out, err = proc.communicate("\n".join(json.dumps(r) for r in requests) + "\n", timeout=15)
@@ -207,13 +207,13 @@ class TestMCPProtocolAndStdio(unittest.TestCase):
         self.assertEqual(route_payload["domain"], "multi_file_engineering")
 
     def test_stdio_resilience_null_limit_type_error_and_internal_exception(self) -> None:
-        # 1. tribody_list_tasks with limit=None succeeds cleanly; invalid limit types return invalid_request.
-        ok_list, is_err = _call_tool(self.server, "tribody_list_tasks", {"limit": None})
+        # 1. 3bp_list_tasks with limit=None succeeds cleanly; invalid limit types return invalid_request.
+        ok_list, is_err = _call_tool(self.server, "3bp_list_tasks", {"limit": None})
         self.assertFalse(is_err)
         self.assertTrue(ok_list["ok"])
 
         for bad_limit in ("not-an-int", True, 1.5):
-            bad_res, bad_err = _call_tool(self.server, "tribody_list_tasks", {"limit": bad_limit})
+            bad_res, bad_err = _call_tool(self.server, "3bp_list_tasks", {"limit": bad_limit})
             self.assertTrue(bad_err)
             self.assertEqual(bad_res["code"], "invalid_request")
 
@@ -224,7 +224,7 @@ class TestMCPProtocolAndStdio(unittest.TestCase):
                 raise TypeError("simulated bad argument type")
 
             self.server._tool_get_status = raise_type_error  # type: ignore[method-assign]
-            type_res, type_err = _call_tool(self.server, "tribody_get_status", {})
+            type_res, type_err = _call_tool(self.server, "3bp_get_status", {})
             self.assertTrue(type_err)
             self.assertEqual(type_res["code"], "invalid_request")
             self.assertIn("simulated bad argument type", type_res["error"])
@@ -236,7 +236,7 @@ class TestMCPProtocolAndStdio(unittest.TestCase):
 
             self.server._tool_get_status = raise_runtime_error  # type: ignore[method-assign]
             frames = [
-                json.dumps({"jsonrpc": "2.0", "id": 101, "method": "tools/call", "params": {"name": "tribody_get_status", "arguments": {}}}),
+                json.dumps({"jsonrpc": "2.0", "id": 101, "method": "tools/call", "params": {"name": "3bp_get_status", "arguments": {}}}),
                 json.dumps({"jsonrpc": "2.0", "id": 102, "method": "ping"}),
             ]
             stdin = io.StringIO("\n".join(frames) + "\n")
@@ -267,7 +267,7 @@ class TestMCPProtocolAndStdio(unittest.TestCase):
             env=env,
         )
         reqs = [
-            {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "tribody_list_tasks", "arguments": {"limit": None}}},
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "3bp_list_tasks", "arguments": {"limit": None}}},
             {"jsonrpc": "2.0", "id": 2, "method": "ping"},
         ]
         out, err = proc.communicate("\n".join(json.dumps(r) for r in reqs) + "\n", timeout=15)
@@ -332,7 +332,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
             }),
             encoding="utf-8",
         )
-        payload, is_err = _call_tool(self.server, "tribody_get_status")
+        payload, is_err = _call_tool(self.server, "3bp_get_status")
         self.assertFalse(is_err)
         self.assertEqual(payload["quotas"]["hub"]["source"], "agy_usage")
         self.assertEqual(payload["quotas"]["hub"]["remaining_pct"], 66.0)
@@ -345,7 +345,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertFalse(payload["codex_quota_isolation"]["inferred_from_antigravity_pool"])
 
     def test_invalid_child_leaves_no_partial_tasks(self):
-        _, err = _call_tool(self.server, "tribody_create_task", dict(
+        _, err = _call_tool(self.server, "3bp_create_task", dict(
             goal="Plan API", subtasks=[{"title": "valid"}, {"title": ""}]))
         self.assertTrue(err)
         self.assertFalse(self.server.store.get_tasks())
@@ -353,7 +353,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
     def test_confirmation_binds_workspace_and_worker(self):
         args = dict(title="Plan API", domain="architecture_planning", coordinator_role="codex",
                     workspace=str(self.workspace), idempotency_key="preview-scope")
-        tool = "tribody_dispatch_task"
+        tool = "3bp_dispatch_task"
         preview, err = _call_tool(self.server, tool, args)
         self.assertFalse(err)
         args.update(confirm=True, route_id=preview["route"]["route_id"])
@@ -364,7 +364,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertFalse(self.captured_runs)
 
     def test_top_level_worker_cannot_relaunch_itself(self):
-        result, err = _call_tool(self.server, "tribody_dispatch_task", dict(
+        result, err = _call_tool(self.server, "3bp_dispatch_task", dict(
             title="Plan API", domain="architecture_planning", coordinator_role="hub", execute_worker=True))
         self.assertFalse(err)
         self.assertFalse(result["safety_check"]["allowed"])
@@ -375,7 +375,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertEqual(infer_domain("Add regression tests and verify receipts"), "test_and_verification")
         self.assertEqual(infer_domain("Refactor scheduler worker pipeline"), "multi_file_engineering")
 
-        res1, is_err = _call_tool(self.server, "tribody_create_task", {
+        res1, is_err = _call_tool(self.server, "3bp_create_task", {
             "goal": "Refactor payment retry logic cleanly",
             "intent": "Add exponential backoff without breaking API signatures",
             "non_goals": ["No database schema migration"],
@@ -391,7 +391,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertTrue(all(st["workflow"]["parent_task_id"] == parent_id for st in res1["subtasks"]))
 
         # Retry with same idempotency_key returns existing task without creating duplicates
-        res2, is_err2 = _call_tool(self.server, "tribody_create_task", {
+        res2, is_err2 = _call_tool(self.server, "3bp_create_task", {
             "goal": "Refactor payment retry logic cleanly",
             "workspace": str(self.workspace),
             "idempotency_key": "create-pay-001",
@@ -401,12 +401,12 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertEqual(res2["task"]["task_id"], parent_id)
 
     def test_strategy_inspect_switch_override_and_conflict(self) -> None:
-        cur, is_err = _call_tool(self.server, "tribody_get_strategy")
+        cur, is_err = _call_tool(self.server, "3bp_get_strategy")
         self.assertFalse(is_err)
         self.assertIn("engineering_sprint", cur["presets"])
         rev = cur["revision"]
 
-        upd, is_err = _call_tool(self.server, "tribody_update_strategy", {
+        upd, is_err = _call_tool(self.server, "3bp_update_strategy", {
             "preset": "engineering_sprint",
             "revision": rev,
             "executor_profile": "sol",
@@ -416,7 +416,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertEqual(upd["executor_profile"], "sol")
 
         # Stale revision triggers conflict
-        stale, is_err = _call_tool(self.server, "tribody_update_strategy", {
+        stale, is_err = _call_tool(self.server, "3bp_update_strategy", {
             "preset": "quota_conservation",
             "revision": rev,
         })
@@ -424,7 +424,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertEqual(stale["code"], "conflict")
 
         # Self-review rejected when cross_audit_enabled is True
-        bad, is_err = _call_tool(self.server, "tribody_update_strategy", {
+        bad, is_err = _call_tool(self.server, "3bp_update_strategy", {
             "division_matrix": {"multi_file_engineering": {"primary": "executor", "reviewer": "executor"}},
         })
         self.assertTrue(is_err)
@@ -432,7 +432,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
 
     def test_bidirectional_dispatch_confirmation_gate_worker_and_dedup(self) -> None:
         # Codex acting as coordinator routing an architecture task to Gemini (hub)
-        preview, is_err = _call_tool(self.server, "tribody_dispatch_task", {
+        preview, is_err = _call_tool(self.server, "3bp_dispatch_task", {
             "title": "Plan API contract for billing v2",
             "domain": "architecture_planning",
             "coordinator_role": "codex",
@@ -449,7 +449,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertEqual(len(self.captured_runs), 0)
 
         # confirm=True without route_id rejected
-        no_route, is_err = _call_tool(self.server, "tribody_dispatch_task", {
+        no_route, is_err = _call_tool(self.server, "3bp_dispatch_task", {
             "title": "Plan API contract for billing v2",
             "domain": "architecture_planning",
             "coordinator_role": "codex",
@@ -460,7 +460,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
 
         # Confirmed dispatch + mocked worker execution injects recursion guard env vars
         route_id = preview["route"]["route_id"]
-        confirmed, is_err = _call_tool(self.server, "tribody_dispatch_task", {
+        confirmed, is_err = _call_tool(self.server, "3bp_dispatch_task", {
             "title": "Plan API contract for billing v2",
             "domain": "architecture_planning",
             "coordinator_role": "codex",
@@ -482,7 +482,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertEqual(confirmed["task"]["workflow"]["state"], "review")
 
         # Same idempotency_key returns duplicate=True without spawning a second worker!
-        retry, is_err = _call_tool(self.server, "tribody_dispatch_task", {
+        retry, is_err = _call_tool(self.server, "3bp_dispatch_task", {
             "title": "Plan API contract for billing v2",
             "domain": "architecture_planning",
             "coordinator_role": "codex",
@@ -498,7 +498,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertEqual(len(self.captured_runs), 1)
 
         # Different idempotency_key for the exact same active task within dedup window is blocked!
-        dup_active, is_err = _call_tool(self.server, "tribody_dispatch_task", {
+        dup_active, is_err = _call_tool(self.server, "3bp_dispatch_task", {
             "title": "Plan API contract for billing v2",
             "domain": "architecture_planning",
             "coordinator_role": "codex",
@@ -517,7 +517,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
             default_workspace=self.workspace,
             env={"TRIBODY_MCP_CALL_DEPTH": "2", "TRIBODY_MCP_MAX_DEPTH": "2", "TRIBODY_MCP_CALLER_ROLE": "hub"},
         )
-        preview, _ = _call_tool(deep_server, "tribody_dispatch_task", {
+        preview, _ = _call_tool(deep_server, "3bp_dispatch_task", {
             "title": "Nested build task",
             "domain": "multi_file_engineering",
             "workspace": str(self.workspace),
@@ -525,7 +525,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertFalse(preview["safety_check"]["allowed"])
         self.assertEqual(preview["safety_check"]["guard_error"]["code"], "recursion_depth_exceeded")
 
-        blocked, is_err = _call_tool(deep_server, "tribody_dispatch_task", {
+        blocked, is_err = _call_tool(deep_server, "3bp_dispatch_task", {
             "title": "Nested build task",
             "domain": "multi_file_engineering",
             "workspace": str(self.workspace),
@@ -548,12 +548,12 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
                 "TRIBODY_MCP_LINEAGE": "hub:T-ROOT,executor:T-ROOT:RUN-1",
             },
         )
-        c_prev, _ = _call_tool(cycle_server, "tribody_dispatch_task", {
+        c_prev, _ = _call_tool(cycle_server, "3bp_dispatch_task", {
             "title": "Plan bounce back to hub",
             "domain": "architecture_planning",
             "workspace": str(self.workspace),
         })
-        c_res, is_err = _call_tool(cycle_server, "tribody_dispatch_task", {
+        c_res, is_err = _call_tool(cycle_server, "3bp_dispatch_task", {
             "title": "Plan bounce back to hub",
             "domain": "architecture_planning",
             "workspace": str(self.workspace),
@@ -575,12 +575,12 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
 
     def test_cross_model_review_advisor_gate_rework_breaker_and_receipts(self) -> None:
         # Create and dispatch an engineering task (owner=executor, reviewer=hub)
-        prev, _ = _call_tool(self.server, "tribody_dispatch_task", {
+        prev, _ = _call_tool(self.server, "3bp_dispatch_task", {
             "title": "Add helper unit test",
             "domain": "multi_file_engineering",
             "workspace": str(self.workspace),
         })
-        disp, is_err = _call_tool(self.server, "tribody_dispatch_task", {
+        disp, is_err = _call_tool(self.server, "3bp_dispatch_task", {
             "title": "Add helper unit test",
             "domain": "multi_file_engineering",
             "workspace": str(self.workspace),
@@ -592,7 +592,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         task_id = disp["task"]["task_id"]
 
         # Create & verify real deterministic receipt
-        created_rcpt, is_err = _call_tool(self.server, "tribody_verify_receipt", {
+        created_rcpt, is_err = _call_tool(self.server, "3bp_verify_receipt", {
             "action": "create",
             "workspace": str(self.workspace),
             "task_id": task_id,
@@ -601,7 +601,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         })
         self.assertFalse(is_err)
         receipt_path = created_rcpt["receipt_path"]
-        verified_rcpt, is_err = _call_tool(self.server, "tribody_verify_receipt", {
+        verified_rcpt, is_err = _call_tool(self.server, "3bp_verify_receipt", {
             "action": "verify",
             "receipt_path": receipt_path,
             "attach_to_task": True,
@@ -610,7 +610,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertEqual(verified_rcpt["verdict"], "PASS")
 
         # Non-allowlisted verification command must be blocked
-        bad_cmd, is_err = _call_tool(self.server, "tribody_verify_receipt", {
+        bad_cmd, is_err = _call_tool(self.server, "3bp_verify_receipt", {
             "action": "create",
             "workspace": str(self.workspace),
             "task_id": task_id,
@@ -620,7 +620,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertEqual(bad_cmd["code"], "command_not_allowlisted")
 
         # Request review with auto snapshot hash
-        rev_req, is_err = _call_tool(self.server, "tribody_request_review", {
+        rev_req, is_err = _call_tool(self.server, "3bp_request_review", {
             "task_id": task_id,
             "author_role": "executor",
             "reviewer_role": "hub",
@@ -634,7 +634,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         # Submit changes_requested repeatedly until rework_stop_limit (default 3) trips arbitration!
         for round_idx in range(1, 4):
             if round_idx > 1:
-                rev_req, is_err = _call_tool(self.server, "tribody_request_review", {
+                rev_req, is_err = _call_tool(self.server, "3bp_request_review", {
                     "task_id": task_id,
                     "author_role": "executor",
                     "reviewer_role": "hub",
@@ -643,7 +643,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
                     "compute_snapshot": True,
                 })
                 self.assertFalse(is_err)
-            verdict, is_err = _call_tool(self.server, "tribody_submit_review_verdict", {
+            verdict, is_err = _call_tool(self.server, "3bp_submit_review_verdict", {
                 "task_id": task_id,
                 "verdict": "changes_requested",
                 "feedback": f"Needs adjustment round {round_idx}",
@@ -655,26 +655,26 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertEqual(verdict["task"]["status"], "blocked")
         self.assertEqual(verdict["task"]["rework_count"], 3)
 
-        # Inspect task via tribody_get_task & tribody_list_tasks
-        detail, is_err = _call_tool(self.server, "tribody_get_task", {"task_id": task_id})
+        # Inspect task via 3bp_get_task & 3bp_list_tasks
+        detail, is_err = _call_tool(self.server, "3bp_get_task", {"task_id": task_id})
         self.assertFalse(is_err)
         self.assertEqual(len(detail["reviews"]), 3)
         self.assertGreaterEqual(len(detail["decisions"]), 1)
         self.assertEqual(len(detail["receipt_files"]), 1)
 
-        listing, is_err = _call_tool(self.server, "tribody_list_tasks", {"workflow_state": "arbitration"})
+        listing, is_err = _call_tool(self.server, "3bp_list_tasks", {"workflow_state": "arbitration"})
         self.assertFalse(is_err)
         self.assertEqual(listing["total"], 1)
 
     def test_advisor_brief_cap_and_gate_enforcement(self) -> None:
         # Switch strategy so visual_aesthetic_design uses hub primary & advisor reviewer
-        _call_tool(self.server, "tribody_update_strategy", {"preset": "engineering_sprint"})
-        prev, _ = _call_tool(self.server, "tribody_dispatch_task", {
+        _call_tool(self.server, "3bp_update_strategy", {"preset": "engineering_sprint"})
+        prev, _ = _call_tool(self.server, "3bp_dispatch_task", {
             "title": "Refine card hierarchy",
             "domain": "visual_aesthetic_design",
             "workspace": str(self.workspace),
         })
-        disp, is_err = _call_tool(self.server, "tribody_dispatch_task", {
+        disp, is_err = _call_tool(self.server, "3bp_dispatch_task", {
             "title": "Refine card hierarchy",
             "domain": "visual_aesthetic_design",
             "workspace": str(self.workspace),
@@ -687,7 +687,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         snap, _ = snapshot_hash(self.workspace)
 
         # Oversized brief (>3KB) rejected
-        oversized, is_err = _call_tool(self.server, "tribody_request_review", {
+        oversized, is_err = _call_tool(self.server, "3bp_request_review", {
             "task_id": task_id,
             "author_role": "hub",
             "reviewer_role": "advisor",
@@ -699,7 +699,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertEqual(oversized["code"], "brief_too_large")
 
         # Missing confirm_advisor rejected
-        no_confirm, is_err = _call_tool(self.server, "tribody_request_review", {
+        no_confirm, is_err = _call_tool(self.server, "3bp_request_review", {
             "task_id": task_id,
             "author_role": "hub",
             "reviewer_role": "advisor",
@@ -711,7 +711,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertIn("advisor_unavailable", no_confirm["error"])
 
         # Valid confirm_advisor succeeds and consumes 1 gate slot
-        ok_adv, is_err = _call_tool(self.server, "tribody_request_review", {
+        ok_adv, is_err = _call_tool(self.server, "3bp_request_review", {
             "task_id": task_id,
             "author_role": "hub",
             "reviewer_role": "advisor",
@@ -723,14 +723,14 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertEqual(ok_adv["review"]["reviewer_role"], "advisor")
 
     def test_lifecycle_control_pause_resume_bounded_rework_cancel(self) -> None:
-        created, is_err = _call_tool(self.server, "tribody_create_task", {
+        created, is_err = _call_tool(self.server, "3bp_create_task", {
             "goal": "Implement metrics exporter",
             "workspace": str(self.workspace),
         })
         self.assertFalse(is_err)
         task_id = created["task"]["task_id"]
 
-        paused, is_err = _call_tool(self.server, "tribody_control_task", {
+        paused, is_err = _call_tool(self.server, "3bp_control_task", {
             "task_id": task_id,
             "action": "pause",
             "reason": "Waiting on upstream spec",
@@ -738,7 +738,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertFalse(is_err)
         self.assertEqual(paused["task"]["workflow"]["state"], "paused")
 
-        resumed, is_err = _call_tool(self.server, "tribody_control_task", {
+        resumed, is_err = _call_tool(self.server, "3bp_control_task", {
             "task_id": task_id,
             "action": "resume",
         })
@@ -746,21 +746,21 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertEqual(resumed["task"]["workflow"]["state"], "queued")
 
         # Bounded rework respects rework_stop_limit (3)
-        rw1, is_err = _call_tool(self.server, "tribody_control_task", {"task_id": task_id, "action": "rework", "reason": "Fix edge case 1"})
+        rw1, is_err = _call_tool(self.server, "3bp_control_task", {"task_id": task_id, "action": "rework", "reason": "Fix edge case 1"})
         self.assertFalse(is_err)
         self.assertEqual(rw1["rework_count"], 1)
-        rw2, is_err = _call_tool(self.server, "tribody_control_task", {"task_id": task_id, "action": "rework", "reason": "Fix edge case 2"})
+        rw2, is_err = _call_tool(self.server, "3bp_control_task", {"task_id": task_id, "action": "rework", "reason": "Fix edge case 2"})
         self.assertFalse(is_err)
         self.assertEqual(rw2["rework_count"], 2)
-        rw3, is_err = _call_tool(self.server, "tribody_control_task", {"task_id": task_id, "action": "rework", "reason": "Fix edge case 3"})
+        rw3, is_err = _call_tool(self.server, "3bp_control_task", {"task_id": task_id, "action": "rework", "reason": "Fix edge case 3"})
         self.assertTrue(is_err)
         self.assertTrue(rw3["circuit_breaker_tripped"])
         self.assertEqual(rw3["task"]["workflow"]["state"], "arbitration")
 
-        _, blocked = _call_tool(self.server, "tribody_control_task", {"task_id": task_id, "action": "pause"})
+        _, blocked = _call_tool(self.server, "3bp_control_task", {"task_id": task_id, "action": "pause"})
         self.assertTrue(blocked)
         # Cancel requires confirm=True when running; works directly when not running
-        canceled, is_err = _call_tool(self.server, "tribody_control_task", {
+        canceled, is_err = _call_tool(self.server, "3bp_control_task", {
             "task_id": task_id,
             "action": "cancel",
             "reason": "Superseded",
@@ -774,12 +774,12 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         other_ws.mkdir()
         (other_ws / "x.py").write_text("X = 1\n", encoding="utf-8")
 
-        prev, _ = _call_tool(self.server, "tribody_dispatch_task", {
+        prev, _ = _call_tool(self.server, "3bp_dispatch_task", {
             "title": "Isolate workspace task",
             "domain": "multi_file_engineering",
             "workspace": str(self.workspace),
         })
-        disp, is_err = _call_tool(self.server, "tribody_dispatch_task", {
+        disp, is_err = _call_tool(self.server, "3bp_dispatch_task", {
             "title": "Isolate workspace task",
             "domain": "multi_file_engineering",
             "workspace": str(self.workspace),
@@ -791,7 +791,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         task_id = disp["task"]["task_id"]
 
         # Mismatched workspace rejected on review request
-        mismatch, is_err = _call_tool(self.server, "tribody_request_review", {
+        mismatch, is_err = _call_tool(self.server, "3bp_request_review", {
             "task_id": task_id,
             "author_role": "executor",
             "reviewer_role": "hub",
@@ -803,7 +803,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertEqual(mismatch["code"], "workspace_isolation_mismatch")
 
         # Submit review on real workspace, then mutate a file before verdict -> snapshot_hash_mismatch!
-        ok_rev, is_err = _call_tool(self.server, "tribody_request_review", {
+        ok_rev, is_err = _call_tool(self.server, "3bp_request_review", {
             "task_id": task_id,
             "author_role": "executor",
             "reviewer_role": "hub",
@@ -813,7 +813,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         })
         self.assertFalse(is_err)
         (self.workspace / "main.py").write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")
-        tampered, is_err = _call_tool(self.server, "tribody_submit_review_verdict", {
+        tampered, is_err = _call_tool(self.server, "3bp_submit_review_verdict", {
             "task_id": task_id,
             "verdict": "approved",
             "feedback": "Looks good",
@@ -826,14 +826,14 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         task = self.server._find_task(task_id)
         flow = dict(task["workflow"], state="running")
         self.server.store.update_task(task_id, workflow=flow, status="in_progress")
-        cancel_prev, is_err = _call_tool(self.server, "tribody_control_task", {
+        cancel_prev, is_err = _call_tool(self.server, "3bp_control_task", {
             "task_id": task_id,
             "action": "cancel",
         })
         self.assertFalse(is_err)
         self.assertTrue(cancel_prev["dry_run"])
         self.assertTrue(cancel_prev["confirmation_required"])
-        cancel_ok, is_err = _call_tool(self.server, "tribody_control_task", {
+        cancel_ok, is_err = _call_tool(self.server, "3bp_control_task", {
             "task_id": task_id,
             "action": "cancel",
             "confirm": True,
@@ -844,16 +844,16 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
 
     def test_advisor_5h_gate_cap_blocks_exhausted_requests(self) -> None:
         # quota_conservation sets advisor_5h_gate_limit = 1
-        _call_tool(self.server, "tribody_update_strategy", {"preset": "quota_conservation"})
+        _call_tool(self.server, "3bp_update_strategy", {"preset": "quota_conservation"})
         snap, _ = snapshot_hash(self.workspace)
 
         for idx in (1, 2):
-            prev, _ = _call_tool(self.server, "tribody_dispatch_task", {
+            prev, _ = _call_tool(self.server, "3bp_dispatch_task", {
                 "title": f"Visual polish #{idx}",
                 "domain": "visual_aesthetic_design",
                 "workspace": str(self.workspace),
             })
-            disp, is_err = _call_tool(self.server, "tribody_dispatch_task", {
+            disp, is_err = _call_tool(self.server, "3bp_dispatch_task", {
                 "title": f"Visual polish #{idx}",
                 "domain": "visual_aesthetic_design",
                 "workspace": str(self.workspace),
@@ -862,7 +862,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
                 "idempotency_key": f"cap-{idx}",
             })
             self.assertFalse(is_err)
-            res, is_err = _call_tool(self.server, "tribody_request_review", {
+            res, is_err = _call_tool(self.server, "3bp_request_review", {
                 "task_id": disp["task"]["task_id"],
                 "author_role": "hub",
                 "reviewer_role": "advisor",
@@ -881,12 +881,12 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         other_ws.mkdir()
         (other_ws / "ok.py").write_text("OK = True\n", encoding="utf-8")
 
-        prev, _ = _call_tool(self.server, "tribody_dispatch_task", {
+        prev, _ = _call_tool(self.server, "3bp_dispatch_task", {
             "title": "Enforce strict receipt binding",
             "domain": "multi_file_engineering",
             "workspace": str(self.workspace),
         })
-        disp, is_err = _call_tool(self.server, "tribody_dispatch_task", {
+        disp, is_err = _call_tool(self.server, "3bp_dispatch_task", {
             "title": "Enforce strict receipt binding",
             "domain": "multi_file_engineering",
             "workspace": str(self.workspace),
@@ -897,7 +897,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertFalse(is_err)
         task_id = disp["task"]["task_id"]
 
-        rev_req, is_err = _call_tool(self.server, "tribody_request_review", {
+        rev_req, is_err = _call_tool(self.server, "3bp_request_review", {
             "task_id": task_id,
             "author_role": "executor",
             "reviewer_role": "hub",
@@ -909,7 +909,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertEqual(rev_req["task"]["workflow"]["state"], "review")
 
         # Case A: Passing receipt from unrelated task & workspace must be rejected on both tools.
-        foreign_rcpt, is_err = _call_tool(self.server, "tribody_verify_receipt", {
+        foreign_rcpt, is_err = _call_tool(self.server, "3bp_verify_receipt", {
             "action": "create",
             "workspace": str(other_ws),
             "task_id": "T-OTHER",
@@ -919,7 +919,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertFalse(is_err)
         foreign_path = foreign_rcpt["receipt_path"]
 
-        bad_verdict, is_err = _call_tool(self.server, "tribody_submit_review_verdict", {
+        bad_verdict, is_err = _call_tool(self.server, "3bp_submit_review_verdict", {
             "task_id": task_id,
             "verdict": "approved",
             "feedback": "Trying foreign receipt",
@@ -928,7 +928,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertTrue(is_err)
         self.assertEqual(bad_verdict["code"], "receipt_task_mismatch")
 
-        bad_attach, is_err = _call_tool(self.server, "tribody_verify_receipt", {
+        bad_attach, is_err = _call_tool(self.server, "3bp_verify_receipt", {
             "action": "verify",
             "receipt_path": foreign_path,
             "task_id": task_id,
@@ -938,7 +938,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertEqual(bad_attach["code"], "receipt_task_mismatch")
 
         # Case B: Same task_id but different workspace must be rejected on both tools.
-        wrong_ws_rcpt, is_err = _call_tool(self.server, "tribody_verify_receipt", {
+        wrong_ws_rcpt, is_err = _call_tool(self.server, "3bp_verify_receipt", {
             "action": "create",
             "workspace": str(other_ws),
             "task_id": task_id,
@@ -948,7 +948,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertFalse(is_err)
         wrong_ws_path = wrong_ws_rcpt["receipt_path"]
 
-        bad_ws_verdict, is_err = _call_tool(self.server, "tribody_submit_review_verdict", {
+        bad_ws_verdict, is_err = _call_tool(self.server, "3bp_submit_review_verdict", {
             "task_id": task_id,
             "verdict": "approved",
             "feedback": "Trying wrong workspace receipt",
@@ -957,7 +957,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertTrue(is_err)
         self.assertEqual(bad_ws_verdict["code"], "receipt_workspace_mismatch")
 
-        bad_ws_attach, is_err = _call_tool(self.server, "tribody_verify_receipt", {
+        bad_ws_attach, is_err = _call_tool(self.server, "3bp_verify_receipt", {
             "action": "verify",
             "receipt_path": wrong_ws_path,
             "task_id": task_id,
@@ -970,7 +970,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         orig_main = (self.workspace / "main.py").read_text(encoding="utf-8")
         try:
             (self.workspace / "main.py").write_text(orig_main + "# mutated\n", encoding="utf-8")
-            stale_hash_rcpt, is_err = _call_tool(self.server, "tribody_verify_receipt", {
+            stale_hash_rcpt, is_err = _call_tool(self.server, "3bp_verify_receipt", {
                 "action": "create",
                 "workspace": str(self.workspace),
                 "task_id": task_id,
@@ -980,7 +980,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
             self.assertFalse(is_err)
             stale_hash_path = stale_hash_rcpt["receipt_path"]
 
-            bad_hash_verdict, is_err = _call_tool(self.server, "tribody_submit_review_verdict", {
+            bad_hash_verdict, is_err = _call_tool(self.server, "3bp_submit_review_verdict", {
                 "task_id": task_id,
                 "verdict": "approved",
                 "feedback": "Trying mismatched hash receipt",
@@ -989,7 +989,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
             self.assertTrue(is_err)
             self.assertEqual(bad_hash_verdict["code"], "receipt_hash_mismatch")
 
-            bad_hash_attach, is_err = _call_tool(self.server, "tribody_verify_receipt", {
+            bad_hash_attach, is_err = _call_tool(self.server, "3bp_verify_receipt", {
                 "action": "verify",
                 "receipt_path": stale_hash_path,
                 "task_id": task_id,
@@ -1006,7 +1006,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertNotEqual(mid.get("receipt_verified"), True)
 
         # Case D: Legitimate receipt matching task_id, workspace, and snapshot_hash succeeds.
-        good_rcpt, is_err = _call_tool(self.server, "tribody_verify_receipt", {
+        good_rcpt, is_err = _call_tool(self.server, "3bp_verify_receipt", {
             "action": "create",
             "workspace": str(self.workspace),
             "task_id": task_id,
@@ -1016,7 +1016,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertFalse(is_err)
         good_path = good_rcpt["receipt_path"]
 
-        ok_attach, is_err = _call_tool(self.server, "tribody_verify_receipt", {
+        ok_attach, is_err = _call_tool(self.server, "3bp_verify_receipt", {
             "action": "verify",
             "receipt_path": good_path,
             "task_id": task_id,
@@ -1025,7 +1025,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertFalse(is_err)
         self.assertEqual(ok_attach["verdict"], "PASS")
 
-        ok_verdict, is_err = _call_tool(self.server, "tribody_submit_review_verdict", {
+        ok_verdict, is_err = _call_tool(self.server, "3bp_submit_review_verdict", {
             "task_id": task_id,
             "verdict": "approved",
             "feedback": "Receipt bound and verified.",
@@ -1036,14 +1036,14 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertTrue(ok_verdict["task"]["receipt_verified"])
 
     def test_idempotent_retry_not_masked_after_allow_duplicate(self) -> None:
-        prev, _ = _call_tool(self.server, "tribody_dispatch_task", {
+        prev, _ = _call_tool(self.server, "3bp_dispatch_task", {
             "title": "Run nightly indexing job",
             "domain": "multi_file_engineering",
             "workspace": str(self.workspace),
         })
         route_id = prev["route"]["route_id"]
 
-        first, is_err = _call_tool(self.server, "tribody_dispatch_task", {
+        first, is_err = _call_tool(self.server, "3bp_dispatch_task", {
             "title": "Run nightly indexing job",
             "domain": "multi_file_engineering",
             "workspace": str(self.workspace),
@@ -1054,7 +1054,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertFalse(is_err)
         self.assertFalse(first["duplicate"])
 
-        second, is_err = _call_tool(self.server, "tribody_dispatch_task", {
+        second, is_err = _call_tool(self.server, "3bp_dispatch_task", {
             "title": "Run nightly indexing job",
             "domain": "multi_file_engineering",
             "workspace": str(self.workspace),
@@ -1069,7 +1069,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
 
         # Retrying the second task with its idempotency_key (and allow_duplicate=False) must return
         # duplicate=True for task #2 instead of failing with duplicate_active_dispatch from task #1.
-        retry_second, is_err = _call_tool(self.server, "tribody_dispatch_task", {
+        retry_second, is_err = _call_tool(self.server, "3bp_dispatch_task", {
             "title": "Run nightly indexing job",
             "domain": "multi_file_engineering",
             "workspace": str(self.workspace),
@@ -1082,7 +1082,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertEqual(retry_second["task"]["task_id"], second["task"]["task_id"])
 
     def test_rework_rejected_when_already_in_arbitration(self) -> None:
-        created, is_err = _call_tool(self.server, "tribody_create_task", {
+        created, is_err = _call_tool(self.server, "3bp_create_task", {
             "goal": "Stabilize queue consumer",
             "workspace": str(self.workspace),
         })
@@ -1090,7 +1090,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         task_id = created["task"]["task_id"]
 
         for idx in (1, 2):
-            rw, is_err = _call_tool(self.server, "tribody_control_task", {
+            rw, is_err = _call_tool(self.server, "3bp_control_task", {
                 "task_id": task_id,
                 "action": "rework",
                 "reason": f"Fix issue #{idx}",
@@ -1098,7 +1098,7 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
             self.assertFalse(is_err)
             self.assertEqual(rw["rework_count"], idx)
 
-        tripped, is_err = _call_tool(self.server, "tribody_control_task", {
+        tripped, is_err = _call_tool(self.server, "3bp_control_task", {
             "task_id": task_id,
             "action": "rework",
             "reason": "Fix issue #3",
@@ -1108,12 +1108,12 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertEqual(tripped["task"]["workflow"]["state"], "arbitration")
         self.assertEqual(tripped["task"]["rework_count"], 3)
 
-        before_detail, _ = _call_tool(self.server, "tribody_get_task", {"task_id": task_id})
+        before_detail, _ = _call_tool(self.server, "3bp_get_task", {"task_id": task_id})
         decision_count_before = len(before_detail["decisions"])
         self.assertEqual(decision_count_before, 1)
 
         # Calling rework again while in arbitration must fail with conflict and NOT mutate count/decisions.
-        blocked, is_err = _call_tool(self.server, "tribody_control_task", {
+        blocked, is_err = _call_tool(self.server, "3bp_control_task", {
             "task_id": task_id,
             "action": "rework",
             "reason": "Should be rejected while in arbitration",
@@ -1121,26 +1121,26 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertTrue(is_err)
         self.assertEqual(blocked["code"], "conflict")
 
-        after_detail, _ = _call_tool(self.server, "tribody_get_task", {"task_id": task_id})
+        after_detail, _ = _call_tool(self.server, "3bp_get_task", {"task_id": task_id})
         self.assertEqual(after_detail["task"]["rework_count"], 3)
         self.assertEqual(after_detail["task"]["workflow"]["state"], "arbitration")
         self.assertEqual(len(after_detail["decisions"]), decision_count_before)
 
     def test_update_strategy_invalid_executor_profile_causes_no_partial_write(self) -> None:
-        before, is_err = _call_tool(self.server, "tribody_get_strategy")
+        before, is_err = _call_tool(self.server, "3bp_get_strategy")
         self.assertFalse(is_err)
         orig_preset = before["strategy"]["preset"]
         orig_revision = before["revision"]
         orig_profile = before["executor_profile"]
 
-        bad, is_err = _call_tool(self.server, "tribody_update_strategy", {
+        bad, is_err = _call_tool(self.server, "3bp_update_strategy", {
             "preset": "quota_conservation",
             "executor_profile": "invalid_profile_xyz",
         })
         self.assertTrue(is_err)
         self.assertEqual(bad["code"], "invalid_request")
 
-        after, is_err = _call_tool(self.server, "tribody_get_strategy")
+        after, is_err = _call_tool(self.server, "3bp_get_strategy")
         self.assertFalse(is_err)
         self.assertEqual(after["strategy"]["preset"], orig_preset)
         self.assertEqual(after["revision"], orig_revision)
@@ -1188,7 +1188,7 @@ class TestMCPInstall(unittest.TestCase):
         self.assertEqual(dry["mode"], "dry_run")
         self.assertFalse(dry["clients"]["codex"]["written"])
         self.assertFalse(dry["clients"]["antigravity"]["written"])
-        self.assertIn("codex mcp add tribody", dry["clients"]["codex"]["cli_command"])
+        self.assertIn("codex mcp add 3bp", dry["clients"]["codex"]["cli_command"])
         self.assertIn("agy mcp add", dry["clients"]["antigravity"]["cli_command"])
         self.assertIsNotNone(dry["clients"]["antigravity"]["note"])
 
@@ -1216,14 +1216,14 @@ class TestMCPInstall(unittest.TestCase):
         parsed_toml = tomllib.loads(codex_text)
         self.assertEqual(parsed_toml["model"], "gpt-6.3")
         self.assertEqual(parsed_toml["mcp_servers"]["other"]["command"], "npx")
-        self.assertEqual(parsed_toml["mcp_servers"]["tribody"]["args"], ["-m", "tribody", "mcp"])
-        self.assertEqual(parsed_toml["mcp_servers"]["tribody"]["env"]["TRIBODY_MCP_CALLER_ROLE"], "executor")
+        self.assertEqual(parsed_toml["mcp_servers"]["3bp"]["args"], ["-m", "tribody", "mcp"])
+        self.assertEqual(parsed_toml["mcp_servers"]["3bp"]["env"]["TRIBODY_MCP_CALLER_ROLE"], "executor")
 
         # Verify Antigravity JSON preserved existing server and added tribody
         parsed_json = json.loads(agy_cfg.read_text(encoding="utf-8"))
         self.assertIn("keep-me", parsed_json["mcpServers"])
-        self.assertEqual(parsed_json["mcpServers"]["tribody"]["args"], ["-m", "tribody", "mcp"])
-        self.assertEqual(parsed_json["mcpServers"]["tribody"]["env"]["TRIBODY_MCP_CALLER_ROLE"], "hub")
+        self.assertEqual(parsed_json["mcpServers"]["3bp"]["args"], ["-m", "tribody", "mcp"])
+        self.assertEqual(parsed_json["mcpServers"]["3bp"]["env"]["TRIBODY_MCP_CALLER_ROLE"], "hub")
 
         # Second apply is idempotent (changed=False)
         again = install_mcp_config(
@@ -1241,6 +1241,20 @@ class TestMCPInstall(unittest.TestCase):
         doc_after = doctor_mcp_install(data_dir=self.data_dir, codex_config=codex_cfg, agy_config=agy_cfg, home=self.fake_home)
         self.assertTrue(doc_after["codex"]["configured"])
         self.assertTrue(doc_after["antigravity"]["configured"])
+
+    def test_migrate_only_matching_legacy_registration(self):
+        spec = {"name": "3bp", "command": "python3", "args": ["-m", "tribody", "mcp"],
+                "env": {"TRIBODY_HOME": "data", "PYTHONPATH": "repo"}}
+        legacy = dict(spec, name="tribody")
+        old = merge_codex_toml("", legacy)
+        updated = merge_codex_toml(old, spec)
+        self.assertEqual(set(tomllib.loads(updated)["mcp_servers"]), {"3bp"})
+        self.assertEqual(updated, merge_codex_toml(updated, spec))
+        old_json = merge_antigravity_json("", legacy)
+        updated_json = merge_antigravity_json(json.dumps(old_json), spec)
+        self.assertEqual(set(updated_json["mcpServers"]), {"3bp"})
+        old_json["mcpServers"]["tribody"]["command"] = "unrelated"
+        self.assertIn("tribody", merge_antigravity_json(json.dumps(old_json), spec)["mcpServers"])
 
     def test_merge_replaces_existing_tribody_section_cleanly(self) -> None:
         old_toml = (

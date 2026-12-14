@@ -56,7 +56,7 @@ python3 -m tribody mcp-install --doctor
 **方式 A：CLI 一键添加**
 
 ```bash
-codex mcp add tribody \
+codex mcp add 3bp \
   --env PYTHONUTF8=1 \
   --env PYTHONPATH=<repo_root> \
   --env TRIBODY_HOME=<data_dir> \
@@ -67,21 +67,21 @@ codex mcp add tribody \
 **方式 B：写入 `~/.codex/config.toml`（CLI / IDE 扩展 / ChatGPT Desktop 共享）**
 
 ```toml
-[mcp_servers.tribody]
+[mcp_servers.3bp]
 command = "python3"
 args = ["-m", "tribody", "mcp"]
 enabled = true
 startup_timeout_sec = 15
 tool_timeout_sec = 660
 
-[mcp_servers.tribody.env]
+[mcp_servers.3bp.env]
 PYTHONUTF8 = "1"
 PYTHONPATH = "<repo_root>"
 TRIBODY_HOME = "<data_dir>"
 TRIBODY_MCP_CALLER_ROLE = "executor"
 ```
 
-在 Codex 中执行 `codex mcp list` 或在 TUI 中输入 `/mcp` 确认 `tribody` 已连接。
+在 Codex 中执行 `codex mcp list` 或在 TUI 中输入 `/mcp` 确认 `3bp` 已连接。
 
 ### 2.3 Google Antigravity 手动配置（官方规范）
 
@@ -93,7 +93,7 @@ agy mcp add \
   -e PYTHONPATH=<repo_root> \
   -e TRIBODY_HOME=<data_dir> \
   -e TRIBODY_MCP_CALLER_ROLE=hub \
-  tribody -- python3 -m tribody mcp
+  3bp -- python3 -m tribody mcp
 ```
 
 **方式 B：写入 `~/.gemini/config/mcp_config.json`（Antigravity App / IDE / `agy` CLI 共享）**
@@ -101,7 +101,7 @@ agy mcp add \
 ```json
 {
   "mcpServers": {
-    "tribody": {
+    "3bp": {
       "command": "python3",
       "args": ["-m", "tribody", "mcp"],
       "env": {
@@ -133,27 +133,27 @@ agy mcp add \
 
 | 能力域 | 工具名 | 只读 | 核心输入 | 行为与复用说明 |
 |---|---|---|---|---|
-| 1. 额度与忙闲 | `tribody_get_status` | 是 | `project?`, `priority?`, `include_probe?` | 返回三体额度、忙闲状态、`ready/low/blocked/unknown` 可用性、动态路由摘要、顾问 5h 关口余额、活动会话及护栏状态；严格保持 **Codex 额度独立隔离**（不从 Antigravity `claude_gpt` 池推断） |
-| 2. 自然语言建单/拆解 | `tribody_create_task` | 否 | `goal`, `intent?`, `non_goals?`, `acceptance_criteria?`, `domain?`, `workspace?`, `idempotency_key?`, `auto_decompose?`, `subtasks?` | 自动推断领域（或显式指定），创建单轴任务或拆解为结构化子任务，绑定 `workspace_id` 并支持 `idempotency_key` 去重 |
-| 3. 策略查询 | `tribody_get_strategy` | 是 | `project?` | 返回当前生效版本化策略、`revision` 摘要、执行器档位（`sol`/`astra63`）与 5 套内置预设 |
-| 3. 策略切换/定制 | `tribody_update_strategy` | 否 | `project?`, `preset?`, `division_matrix?`, `mutual_review?`, `thresholds?`, `executor_profile?`, `revision?` | 切换预设（`gemini_codex_default` / `balanced_three_body` / `engineering_sprint` / `creative_aesthetic_lead` / `quota_conservation`）或局部覆盖；经 `strategy.validate` 与 `save_strategy` 校验并支持乐观并发 `revision` |
-| 4. 智能路由 | `tribody_route_task` | 是 | `title`, `domain?`, `project?`, `size?`, `priority?`, `coordinator_role?`, `workspace?` | 结合实时额度、忙闲与策略计算主责/复核者/轨道/`route_id`，输出双向协同方向（`handoff_direction`、`should_delegate`） |
-| 4. 双向派发 | `tribody_dispatch_task` | 否 | `title`, `domain?`, `project?`, `size?`, `priority?`, `workspace?`, `coordinator_role?`, `confirm?`, `route_id?`, `idempotency_key?`, `execute_worker?`, `cli_model?` | 默认 `confirm=false` 仅预演（零副作用）；`confirm=true` 校验 `route_id`、`idempotency_key`、防递归、防重复派发与工作区隔离；`execute_worker=true` 时经 `scheduler.claim/finish` 闭环并向子进程注入防递归环境变量 |
-| 5. 跨模型互审 | `tribody_request_review` | 否 | `task_id`, `author_role`, `reviewer_role`, `brief`, `receipt_hash?`, `workspace?`, `compute_snapshot?`, `confirm_advisor?` | 强制独立复核（`author != reviewer`）、简报大小上限（顾问 `<=3KB`）、SHA-256 快照一致性；Claude 复核须显式 `confirm_advisor=true` 且满足额度与 5h 关口配额 |
-| 5. 审核结论 | `tribody_submit_review_verdict` | 否 | `task_id`, `verdict`, `feedback`, `review_id?`, `reviewer_role?`, `workspace?`, `receipt_path?` | 记录 `approved` / `changes_requested` / `escalate_advisor`；自动执行 `rework_stop_limit` 熔断；支持提交前校验工作区快照未篡改或验证确定性回执 |
-| 5. 回执核验 | `tribody_verify_receipt` | 否 | `action` (`snapshot`/`create`/`verify`), `workspace?`, `task_id?`, `commands?`, `receipt_path?`, `attach_to_task?` | 直接复用 `tribody.verify`，仅允许白名单验证命令，校验前后目录快照一致（`hash_matches_before` & `clean_tree_after`） |
-| 6. 任务列表 | `tribody_list_tasks` | 是 | `status?`, `owner?`, `project?`, `workflow_state?`, `limit?` | 按状态/主责/项目/工作流状态筛选任务进度、返工次数、回执验证状态及待拍板事项 |
-| 6. 任务详情 | `tribody_get_task` | 是 | `task_id` | 查看完整工作流、子任务、审核记录、会话、派单流水、决策项及 `data/runs/*-receipt.json` |
-| 7. 生命周期控制 | `tribody_control_task` | 否 | `task_id`, `action` (`pause`/`resume`/`cancel`/`rework`), `reason?`, `confirm?`, `coordinator_role?` | 安全暂停、恢复、取消（运行中任务需 `confirm=true`）以及受 `rework_stop_limit` 硬限约束的有界返工 |
+| 1. 额度与忙闲 | `3bp_get_status` | 是 | `project?`, `priority?`, `include_probe?` | 返回三体额度、忙闲状态、`ready/low/blocked/unknown` 可用性、动态路由摘要、顾问 5h 关口余额、活动会话及护栏状态；严格保持 **Codex 额度独立隔离**（不从 Antigravity `claude_gpt` 池推断） |
+| 2. 自然语言建单/拆解 | `3bp_create_task` | 否 | `goal`, `intent?`, `non_goals?`, `acceptance_criteria?`, `domain?`, `workspace?`, `idempotency_key?`, `auto_decompose?`, `subtasks?` | 自动推断领域（或显式指定），创建单轴任务或拆解为结构化子任务，绑定 `workspace_id` 并支持 `idempotency_key` 去重 |
+| 3. 策略查询 | `3bp_get_strategy` | 是 | `project?` | 返回当前生效版本化策略、`revision` 摘要、执行器档位（`sol`/`astra63`）与 5 套内置预设 |
+| 3. 策略切换/定制 | `3bp_update_strategy` | 否 | `project?`, `preset?`, `division_matrix?`, `mutual_review?`, `thresholds?`, `executor_profile?`, `revision?` | 切换预设（`gemini_codex_default` / `balanced_three_body` / `engineering_sprint` / `creative_aesthetic_lead` / `quota_conservation`）或局部覆盖；经 `strategy.validate` 与 `save_strategy` 校验并支持乐观并发 `revision` |
+| 4. 智能路由 | `3bp_route_task` | 是 | `title`, `domain?`, `project?`, `size?`, `priority?`, `coordinator_role?`, `workspace?` | 结合实时额度、忙闲与策略计算主责/复核者/轨道/`route_id`，输出双向协同方向（`handoff_direction`、`should_delegate`） |
+| 4. 双向派发 | `3bp_dispatch_task` | 否 | `title`, `domain?`, `project?`, `size?`, `priority?`, `workspace?`, `coordinator_role?`, `confirm?`, `route_id?`, `idempotency_key?`, `execute_worker?`, `cli_model?` | 默认 `confirm=false` 仅预演（零副作用）；`confirm=true` 校验 `route_id`、`idempotency_key`、防递归、防重复派发与工作区隔离；`execute_worker=true` 时经 `scheduler.claim/finish` 闭环并向子进程注入防递归环境变量 |
+| 5. 跨模型互审 | `3bp_request_review` | 否 | `task_id`, `author_role`, `reviewer_role`, `brief`, `receipt_hash?`, `workspace?`, `compute_snapshot?`, `confirm_advisor?` | 强制独立复核（`author != reviewer`）、简报大小上限（顾问 `<=3KB`）、SHA-256 快照一致性；Claude 复核须显式 `confirm_advisor=true` 且满足额度与 5h 关口配额 |
+| 5. 审核结论 | `3bp_submit_review_verdict` | 否 | `task_id`, `verdict`, `feedback`, `review_id?`, `reviewer_role?`, `workspace?`, `receipt_path?` | 记录 `approved` / `changes_requested` / `escalate_advisor`；自动执行 `rework_stop_limit` 熔断；支持提交前校验工作区快照未篡改或验证确定性回执 |
+| 5. 回执核验 | `3bp_verify_receipt` | 否 | `action` (`snapshot`/`create`/`verify`), `workspace?`, `task_id?`, `commands?`, `receipt_path?`, `attach_to_task?` | 直接复用 `tribody.verify`，仅允许白名单验证命令，校验前后目录快照一致（`hash_matches_before` & `clean_tree_after`） |
+| 6. 任务列表 | `3bp_list_tasks` | 是 | `status?`, `owner?`, `project?`, `workflow_state?`, `limit?` | 按状态/主责/项目/工作流状态筛选任务进度、返工次数、回执验证状态及待拍板事项 |
+| 6. 任务详情 | `3bp_get_task` | 是 | `task_id` | 查看完整工作流、子任务、审核记录、会话、派单流水、决策项及 `data/runs/*-receipt.json` |
+| 7. 生命周期控制 | `3bp_control_task` | 否 | `task_id`, `action` (`pause`/`resume`/`cancel`/`rework`), `reason?`, `confirm?`, `coordinator_role?` | 安全暂停、恢复、取消（运行中任务需 `confirm=true`）以及受 `rework_stop_limit` 硬限约束的有界返工 |
 
 ### 3.3 只读 MCP Resources（低 Token 上下文读取）
 
 | URI | MIME | 说明 |
 |---|---|---|
-| `tribody://state` | `application/json` | 三体状态总览（额度、可用性、路由建议、任务计数、待决事项、护栏状态） |
-| `tribody://strategy` | `application/json` | 当前生效分工策略、`revision` 与可用预设列表 |
-| `tribody://quotas` | `application/json` | 实时/缓存额度、忙闲状态、顾问 5h 关口余额与 Codex 隔离标识 |
-| `tribody://tasks` | `application/json` | 最近 50 条任务队列及工作流/回执摘要 |
+| `mcp://3bp/state` | `application/json` | 三体状态总览（额度、可用性、路由建议、任务计数、待决事项、护栏状态） |
+| `mcp://3bp/strategy` | `application/json` | 当前生效分工策略、`revision` 与可用预设列表 |
+| `mcp://3bp/quotas` | `application/json` | 实时/缓存额度、忙闲状态、顾问 5h 关口余额与 Codex 隔离标识 |
+| `mcp://3bp/tasks` | `application/json` | 最近 50 条任务队列及工作流/回执摘要 |
 
 ---
 
@@ -168,14 +168,14 @@ agy mcp add \
    - 确认派发必须提供 `idempotency_key`（映射到调度器 `request_id`），相同键重试幂等返回原任务，绝不重复拉起 Worker。
    - 默认 300s 活跃窗口内，相同 `(title, project, domain, workspace_id)` 以不同键再次派发时抛出 `duplicate_active_dispatch`（除非显式 `allow_duplicate=true`）。
 3. **执行确认闸门 (Confirmation Gate)**：
-   - `tribody_dispatch_task` 默认 `confirm=false`，仅返回预览计划与 `route_id`，零落盘、零拉起进程。
+   - `3bp_dispatch_task` 默认 `confirm=false`，仅返回预览计划与 `route_id`，零落盘、零拉起进程。
    - 运行中任务的 `cancel` 操作同样要求 `confirm=true`。
    - Claude (`advisor`) **永不自动执行**：主责为 `advisor` 时路由标记 `blocked=true`，复核需显式 `confirm_advisor=true` 且受简报 `<=3KB`、新鲜度与 5h 关口配额硬约束。
 4. **有界返工与熔断 (`rework_stop_limit`)**：
-   - `tribody_submit_review_verdict` 与 `tribody_control_task(action="rework")` 均严格校验 `rework_stop_limit`（默认 3），达上限自动进入 `arbitration`（`blocked`）并生成待人类拍板事项。
+   - `3bp_submit_review_verdict` 与 `3bp_control_task(action="rework")` 均严格校验 `rework_stop_limit`（默认 3），达上限自动进入 `arbitration`（`blocked`）并生成待人类拍板事项。
 5. **工作区隔离与真实回执验证**：
    - 任务创建/派发绑定 `workspace_id`；互审与结论提交时若传入不同目录，返回 `workspace_isolation_mismatch`；若审核期间文件被篡改，返回 `snapshot_hash_mismatch`。
-   - `tribody_verify_receipt` 仅接受 `DEFAULT_ALLOWED_PREFIXES` 白名单命令，且验证 `hash_matches_before` 与 `clean_tree_after`。
+   - `3bp_verify_receipt` 仅接受 `DEFAULT_ALLOWED_PREFIXES` 白名单命令，且验证 `hash_matches_before` 与 `clean_tree_after`。
 
 ---
 
@@ -213,19 +213,19 @@ Codex 接手后，可按以下最小步骤完成本机真机联调（建议先�
    - 运行 `python3 -m tribody mcp-install --client all --dry-run` 检查生成的配置路径、`PYTHONPATH` 与 `TRIBODY_HOME`。
    - 运行 `python3 -m tribody mcp-install --client all --apply` 并执行 `python3 -m tribody mcp-install --doctor` 确认 `codex.configured=True` 且 `antigravity.configured=True`。
 2. **协议握手冒烟**：
-   - 终端执行 `codex mcp list` 与 `agy mcp list`，确认 `tribody` 出现在两端已注册列表。
-   - 在 Codex TUI 和 Antigravity 中分别输入 `/mcp`，确认 `tribody` 状态为已连接且显示 12 个工具。
+   - 终端执行 `codex mcp list` 与 `agy mcp list`，确认 `3bp` 出现在两端已注册列表。
+   - 在 Codex TUI 和 Antigravity 中分别输入 `/mcp`，确认 `3bp` 状态为已连接且显示 12 个工具。
 3. **跨项目自然语言发现验证（零写入）**：
    - 切换到**另一个任意非 3BP 项目目录**打开 Codex 或 Antigravity。
    - 用纯自然语言提问：「查看一下当前 Gemini 和 Codex 的额度与忙闲状态，帮我评估下重构认证模块应该怎么分工」。
-   - 验证模型无需任何斜杠命令即可自动调用 `tribody_get_status` / `tribody_route_task`。
+   - 验证模型无需任何斜杠命令即可自动调用 `3bp_get_status` / `3bp_route_task`。
 4. **预演 → 确认派发 → 互审闭环验证**：
-   - 确认先调用 `tribody_dispatch_task(confirm=false)` 返回 `route_id` 且未创建任务；确认后再以 `confirm=true` + `idempotency_key` 入队，并在 Cockpit (`python3 -m tribody serve`) 看到任务与星盘连线实时更新。
-   - 在另一端（Antigravity 或 Codex）调用 `tribody_verify_receipt` 与 `tribody_submit_review_verdict` 完成跨模型互审闭环。
+   - 确认先调用 `3bp_dispatch_task(confirm=false)` 返回 `route_id` 且未创建任务；确认后再以 `confirm=true` + `idempotency_key` 入队，并在 Cockpit (`python3 -m tribody serve`) 看到任务与星盘连线实时更新。
+   - 在另一端（Antigravity 或 Codex）调用 `3bp_verify_receipt` 与 `3bp_submit_review_verdict` 完成跨模型互审闭环。
 5. **安全护栏抽检**：
    - 重复提交相同 `idempotency_key` 验证返回 `duplicate: true` 且不重复建单。
    - 测试超过 3KB 的顾问简报或未传 `confirm_advisor=true` 时被准确拦截。
-   - 确认 `tribody_get_status` 中 `codex_quota_isolation.inferred_from_antigravity_pool` 始终为 `false`。
+   - 确认 `3bp_get_status` 中 `codex_quota_isolation.inferred_from_antigravity_pool` 始终为 `false`。
 
 ## 本机联调修订
 
@@ -233,3 +233,5 @@ Codex 接手后，可按以下最小步骤完成本机真机联调（建议先�
 - MCP 和 HTTP 服务共用数据目录下的 writer.sqlite 做进程间写锁，任务仍存于原 JSON 文件。升级后重启旧服务。Codex 工具超时调整到 660 秒。
 - 只在可信项目验证回执。验证会执行项目代码。回执需包含测试命令，例如 python3 -m unittest discover -s tests。自定义输出限于 data/runs 下未占用的 JSON 文件。
 - 首页移除星盘图例及额度标题前的小球，保留额度环与星盘联动。全屏星盘仍保留恒星标注。
+
+服务名为 `3bp`。在聊天中说“用 3bp mcp 查询额度和策略”即可。原工具名统一改为 `3bp_*`，资源地址使用 `mcp://3bp/` 前缀。重启客户端以重新发现工具。

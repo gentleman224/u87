@@ -179,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
     p_mcpi_mode.add_argument("--apply", action="store_true", help="Write merged config files idempotently")
     p_mcpi_mode.add_argument("--dry-run", action="store_true", help="Preview snippets and commands without writing (default)")
     p_mcpi.add_argument("--doctor", action="store_true", help="Inspect current Codex & Antigravity MCP config health")
-    p_mcpi.add_argument("--server-name", default="tribody", help="MCP server key name (default: tribody)")
+    p_mcpi.add_argument("--server-name", default="3bp", help="MCP server key name (default: 3bp)")
     p_mcpi.add_argument("--python", dest="python_exe", default=None, help="Python executable path to configure")
     p_mcpi.add_argument("--codex-config", default=None, help="Override Codex config.toml path")
     p_mcpi.add_argument("--agy-config", default=None, help="Override Antigravity mcp_config.json path")

@@ -14,7 +14,7 @@ from typing import Any
 
 from .config import _atomic_write_json, _replace_with_retry, repo_root, resolve_data_dir
 
-DEFAULT_SERVER_NAME = "tribody"
+DEFAULT_SERVER_NAME = "3bp"
 DEFAULT_STARTUP_TIMEOUT_SEC = 15
 DEFAULT_TOOL_TIMEOUT_SEC = 660
 
@@ -178,6 +178,14 @@ def render_antigravity_json_snippet(spec: dict[str, Any]) -> dict[str, Any]:
     return {"mcpServers": {name: entry}}
 
 
+def _same_legacy_server(servers, spec):
+    entry = servers.get("tribody")
+    return (spec["name"] == DEFAULT_SERVER_NAME and "3bp" not in servers
+            and isinstance(entry, dict) and entry.get("command") == spec["command"]
+            and entry.get("args") == ["-m", "tribody", "mcp"]
+            and entry.get("env") == spec["env"])
+
+
 def merge_antigravity_json(existing_text: str | None, spec: dict[str, Any]) -> dict[str, Any]:
     """Idempotently merge `mcpServers.<name>` into Antigravity `mcp_config.json`."""
     if existing_text and existing_text.strip():
@@ -196,6 +204,8 @@ def merge_antigravity_json(existing_text: str | None, spec: dict[str, Any]) -> d
 
     snippet = render_antigravity_json_snippet(spec)
     name = validate_server_name(spec["name"])
+    if _same_legacy_server(servers, spec):
+        del servers["tribody"]
     servers[name] = snippet["mcpServers"][name]
     return parsed
 
@@ -221,7 +231,10 @@ def merge_codex_toml(existing_text: str | None, spec: dict[str, Any]) -> str:
 
     if existing_text and existing_text.strip():
         # Verify existing file is valid TOML before mutating it.
-        tomllib.loads(existing_text)
+        servers = tomllib.loads(existing_text).get("mcp_servers", {})
+        targets = [target_prefix]
+        if _same_legacy_server(servers, spec):
+            targets.append("mcp_servers.tribody")
         kept_lines: list[str] = []
         skipping = False
         for line in existing_text.splitlines():
@@ -229,7 +242,7 @@ def merge_codex_toml(existing_text: str | None, spec: dict[str, Any]) -> str:
             if match:
                 raw_header = match.group(1) or match.group(2)
                 table_path = _normalize_table_path(raw_header)
-                skipping = table_path == target_prefix or table_path.startswith(target_prefix + ".")
+                skipping = any(table_path == t or table_path.startswith(t + ".") for t in targets)
             if not skipping:
                 kept_lines.append(line)
         # Strip trailing blank lines before appending clean block.

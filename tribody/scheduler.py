@@ -5,7 +5,8 @@ import re
 import uuid
 
 from .config import load_config
-from .store import _LOCK, utc_now
+from .store import utc_now
+from contextlib import nullcontext
 from .strategy import Conflict, availability, digest, effective, route, save_strategy
 
 
@@ -22,7 +23,9 @@ class Scheduler:
         self.store = store
 
     def post(self, path, body):
-        with _LOCK:
+        preview = path == "/api/scheduler/route" or (
+            path == "/api/scheduler/dispatch" and body.get("confirm") is not True)
+        with nullcontext() if preview else self.store.writer():
             if path == "/api/strategy":
                 return save_strategy(self.store, body)
             if path == "/api/scheduler/route":
@@ -107,6 +110,9 @@ class Scheduler:
                    reviewing=reviewing, model=flow["models"][role], round=task["rework_count"],
                    snapshot=flow.get("receipt_hash") if reviewing else None,
                    brief=flow.get("brief", ""), feedback=flow.get("feedback", ""))
+        for key in ("intent", "non_goals", "acceptance_criteria"):
+            if key in flow:
+                job[key] = flow[key]
         job.update(author=task["owner"], reviewer=flow.get("reviewer"), previous_run=flow.get("run"),
                    rework_limit=flow["rules"]["rework_stop_limit"])
         ticket = digest([job, workspace])

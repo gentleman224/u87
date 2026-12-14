@@ -104,15 +104,16 @@ def verify_receipt(
     receipt_path: Path,
     allowed_prefixes: tuple[str, ...] = DEFAULT_ALLOWED_PREFIXES,
     timeout_seconds: int = 120,
+    *, receipt_data: dict | None = None,
 ) -> dict[str, Any]:
-    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    receipt = receipt_data if receipt_data is not None else json.loads(receipt_path.read_text(encoding="utf-8"))
     workspace = Path(receipt["workspace"]).resolve()
     before_hash, _ = snapshot_hash(workspace)
     hash_matches_before = before_hash == receipt.get("snapshot_hash")
 
     results: list[dict[str, Any]] = []
     all_passed = hash_matches_before
-    for cmd in receipt.get("commands", []):
+    for cmd in receipt.get("commands", []) if hash_matches_before else ():
         if not any(cmd.strip().startswith(prefix) for prefix in allowed_prefixes):
             results.append({"command": cmd, "ok": False, "error": "command not in verification allowlist"})
             all_passed = False

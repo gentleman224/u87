@@ -59,7 +59,7 @@ body[data-scrolled="1"] .topbar { background:color-mix(in srgb,var(--bg) 90%,tra
 .top-actions { margin-left:auto; gap:7px }
 .signal-group,.orbit-regime-group,.chip-group { padding:2px; border-radius:9px; background:var(--wash) }
 .status-pill { padding:0 8px; gap:6px; font-size:12px; white-space:nowrap }
-.status-dot,.role-orb,.task-dot,.star-dot,.era-dot,.menubar-mini-dot i { display:inline-block; width:6px; height:6px; border-radius:50%; background:currentColor; flex:none }
+.status-dot,.task-dot,.star-dot,.era-dot,.menubar-mini-dot i { display:inline-block; width:6px; height:6px; border-radius:50%; background:currentColor; flex:none }
 .status-pill[data-mode=offline],.badge[data-status=blocked] { color:var(--signal) }
 .icon-btn { display:grid; place-items:center; width:32px; height:32px }
 .icon-btn svg { width:18px; height:18px; stroke:currentColor; stroke-width:1.35; fill:none; stroke-linecap:round; stroke-linejoin:round }
@@ -110,23 +110,6 @@ body[data-scrolled="1"] .topbar { background:color-mix(in srgb,var(--bg) 90%,tra
 .star-pct { color:var(--node-color); margin-left:8px }
 .orbit-toolbar { inset:auto var(--edge) var(--edge); justify-content:space-between; pointer-events:none }
 .orbit-toolbar > :not(p) { pointer-events:auto }
-.orbit-toolbar .orbit-legend {
-  position:absolute; inset:50% auto auto 50%; transform:translate(-50%,-50%);
-  display:flex; align-items:center; gap:clamp(12px,2vw,32px); width:max-content; height:auto;
-}
-.orbit-toolbar .orbit-legend button:not(.primary) {
-  position:relative; inset:auto; max-width:none; padding:8px 5px; background:transparent;
-  color:var(--ink-1); transition:opacity .18s ease;
-}
-.orbit-legend strong { display:flex; align-items:center; gap:9px; font:500 13px/18px var(--ui); overflow:visible }
-.orbit-legend .star-dot {
-  width:8px; height:8px; margin:0; box-shadow:0 0 10px color-mix(in srgb,var(--node-color) 45%,transparent);
-  background:radial-gradient(circle at 38% 32%,white -30%,var(--node-color) 60%);
-}
-.orbit-legend small { position:absolute; width:1px; height:1px; clip-path:inset(50%) }
-@media (max-width:900px) {
-  .orbit-toolbar .orbit-legend { top:auto; bottom:100%; transform:translateX(-50%); margin-bottom:6px }
-}
 .orbit-tools,.orbit-regime-group { flex:none }
 .orbit-tools button { width:34px; height:34px }
 .orbit-tools button::before { font:18px/1 "Segoe UI Symbol",sans-serif }
@@ -157,15 +140,14 @@ body[data-scrolled="1"] .topbar { background:color-mix(in srgb,var(--bg) 90%,tra
 .agy-sync button { border-color:var(--line); font-size:12px }
 .quota-grid,.roles-form-grid,.popover-rings,.side-quotas { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) }
 .quota-grid { padding-block:22px; border-bottom:1px solid var(--line) }
-#orbitMount:has(.orbit-legend[data-focus=hub]) ~ * [data-focus-star=hub],
-#orbitMount:has(.orbit-legend[data-focus=executor]) ~ * [data-focus-star=executor],
-#orbitMount:has(.orbit-legend[data-focus=advisor]) ~ * [data-focus-star=advisor] { background:var(--wash) }
+#orbitMount[data-focus=hub] ~ * [data-focus-star=hub],
+#orbitMount[data-focus=executor] ~ * [data-focus-star=executor],
+#orbitMount[data-focus=advisor] ~ * [data-focus-star=advisor] { background:var(--wash) }
 .quota-card { min-width:0; transition:background var(--ease) }
 .quota-grid .quota-card { cursor:pointer; padding-inline:clamp(16px,2.6vw,42px) }
 .quota-grid .quota-card + .quota-card { border-left:1px solid var(--line) }
 .quota-name { gap:8px; color:var(--ink-2); font-size:13px }
 .quota-name strong,.popover-ring-item strong { color:var(--ink-1); font-weight:500 }
-.role-orb { background:var(--card-accent) }
 .pressure-tag,.badge[data-status=blocked] { box-shadow:inset 2px 0 var(--signal) }
 .quota-ring-layout { margin-block:8px 1px; gap:clamp(10px,1.5vw,24px) }
 .ring-box { display:grid; place-items:center; width:100px; flex:none; aspect-ratio:1; position:relative }

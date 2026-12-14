@@ -169,11 +169,78 @@ def main(argv: list[str] | None = None) -> int:
     pv_ck = ver_sub.add_parser("check")
     pv_ck.add_argument("receipt_path")
 
+    p_mcp = sub.add_parser("mcp", help="Run the local stdio MCP server for Codex & Antigravity")
+    p_mcp.add_argument("--workspace", default=None, help="Default target project workspace (default: current working directory)")
+    p_mcp.add_argument("--data-dir", dest="mcp_data_dir", default=None, help="Override 3BP data directory (default: $TRIBODY_HOME or ./data)")
+
+    p_mcpi = sub.add_parser("mcp-install", help="Generate, verify, or apply Codex & Antigravity MCP config")
+    p_mcpi.add_argument("--client", choices=("codex", "antigravity", "all"), default="all")
+    p_mcpi_mode = p_mcpi.add_mutually_exclusive_group()
+    p_mcpi_mode.add_argument("--apply", action="store_true", help="Write merged config files idempotently")
+    p_mcpi_mode.add_argument("--dry-run", action="store_true", help="Preview snippets and commands without writing (default)")
+    p_mcpi.add_argument("--doctor", action="store_true", help="Inspect current Codex & Antigravity MCP config health")
+    p_mcpi.add_argument("--server-name", default="tribody", help="MCP server key name (default: tribody)")
+    p_mcpi.add_argument("--python", dest="python_exe", default=None, help="Python executable path to configure")
+    p_mcpi.add_argument("--codex-config", default=None, help="Override Codex config.toml path")
+    p_mcpi.add_argument("--agy-config", default=None, help="Override Antigravity mcp_config.json path")
+    p_mcpi.add_argument("--data-dir", dest="mcp_data_dir", default=None, help="Override 3BP data directory")
+    p_mcpi.add_argument("--json", action="store_true", help="Output structured JSON")
+
     from .worker import add_worker, run_worker
     add_worker(sub)
     args = parser.parse_args(argv)
     if args.cmd in ("worker", "schedule"):
         return run_worker(args)
+    if args.cmd == "mcp":
+        from .mcp_server import run_mcp_server
+        mcp_data = resolve_data_dir(args.mcp_data_dir or args.data_dir)
+        mcp_ws = Path(args.workspace).expanduser().resolve() if args.workspace else None
+        return run_mcp_server(data_dir=mcp_data, workspace=mcp_ws)
+    if args.cmd == "mcp-install":
+        from .mcp_install import doctor_mcp_install, install_mcp_config
+        mcp_data = resolve_data_dir(args.mcp_data_dir or args.data_dir)
+        codex_cfg = Path(args.codex_config) if args.codex_config else None
+        agy_cfg = Path(args.agy_config) if args.agy_config else None
+        try:
+            if args.doctor:
+                out = doctor_mcp_install(
+                    server_name=args.server_name,
+                    data_dir=mcp_data,
+                    codex_config=codex_cfg,
+                    agy_config=agy_cfg,
+                )
+            else:
+                out = install_mcp_config(
+                    client=args.client,
+                    apply=bool(args.apply),
+                    data_dir=mcp_data,
+                    python_executable=args.python_exe,
+                    server_name=args.server_name,
+                    codex_config=codex_cfg,
+                    agy_config=agy_cfg,
+                )
+        except (OSError, ValueError) as exc:
+            if args.json:
+                print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+            else:
+                print(f"Error: {exc}", file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(out, indent=2, ensure_ascii=False))
+        elif args.doctor:
+            print(f"3BP MCP Doctor (server={out['server_name']}, data_dir={out['data_dir']})")
+            print(f"  Codex:       configured={out['codex']['configured']} path={out['codex']['config_path']}")
+            print(f"  Antigravity: configured={out['antigravity']['configured']} path={out['antigravity']['config_path']}")
+        else:
+            mode_label = "APPLIED" if args.apply else "DRY-RUN (pass --apply to write)"
+            print(f"3BP MCP Config [{mode_label}] server={out['server_name']}")
+            for cname, info in out["clients"].items():
+                print(f"\n[{cname}] {info['config_path']} (written={info['written']}, changed={info['changed']})")
+                print(f"CLI: {info['cli_command']}")
+                print(info["snippet"].rstrip())
+                if info.get("note"):
+                    print(f"Note: {info['note']}")
+        return 0
     if args.cmd == "probe":
         result = probe_environment()
         if args.json:

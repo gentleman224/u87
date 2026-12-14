@@ -168,6 +168,8 @@
       const expandMarkup = options.standalone
         ? ''
         : `<a class="orbit-expand" href="/orbit" target="_blank" rel="noopener" aria-label="Fullscreen" title="Fullscreen">⤢</a>`;
+      const nodesMarkup = options.standalone ? '<div class="orbit-nodes"></div>' : '';
+      const hintMarkup = options.standalone ? '<p class="orbit-hint" data-i18n="orbitHint"></p>' : '';
 
       root.classList.add('orbit-view');
       root.innerHTML = `
@@ -185,14 +187,14 @@
           <span class="orbit-demo-badge" hidden>DEMO · synthetic</span>
           ${expandMarkup}
           <canvas tabindex="0" aria-label="Three-Body Gravitational Observatory"></canvas>
-          <div class="orbit-nodes"></div>
+          ${nodesMarkup}
           <div class="orbit-toolbar">
             <div class="orbit-regime-group" role="group" aria-label="Orbital Regime">
               <button type="button" data-regime="chaos" aria-pressed="true" data-i18n="regimeChaos"></button>
               <button type="button" data-regime="stable" aria-pressed="false" data-i18n="regimeStable"></button>
               <button type="button" data-regime="syzygy" aria-pressed="false" data-i18n="regimeSyzygy"></button>
             </div>
-            <p class="orbit-hint" data-i18n="orbitHint"></p>
+            ${hintMarkup}
             <div class="orbit-tools">
               <button type="button" data-action="well" data-icon="contours" aria-pressed="false" aria-label="Contours" title="Contours"><span data-i18n="orbitWell"></span></button>
               <button type="button" data-action="perturb" data-icon="perturb" aria-label="Perturb" title="Perturb"><span data-i18n="orbitPerturb"></span></button>
@@ -221,10 +223,6 @@
       const demoBadge = $('.orbit-demo-badge');
       const expandEl = $('.orbit-expand');
       const hintEl = $('.orbit-hint');
-      if (!options.standalone) {
-        nodesLayer.classList.add('orbit-legend');
-        hintEl.replaceWith(nodesLayer);
-      }
       if (options.standalone && hintEl) setTimeout(() => { hintEl.dataset.dismissed = '1'; }, 6500);
       const stage = $('.orbit-stage');
 
@@ -284,28 +282,35 @@
       let lastActivePulses = null;
       let lastEraStamp = 0;
 
-      for (const id of BODY_IDS) {
-        const m = models[id];
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.dataset.node = id;
-        b.dataset.side = 'right';
-        if (options.standalone) b.style.transition = 'none';
-        b.style.setProperty('--node-color', m.color);
-        b.innerHTML = `<strong><i class="star-dot"></i>${esc(m.name)}</strong><small>${esc(m.provider)}</small>`;
-        b.onclick = () => choose(id);
-        b.onmouseenter = () => { hoveredId = id; invalidate(); };
-        b.onmouseleave = () => { if (hoveredId === id) hoveredId = null; invalidate(); };
-        b.onfocus = () => { if (b.matches(':focus-visible')) { hoveredId = id; invalidate(); } };
-        b.onblur = b.onmouseleave;
-        nodesLayer.append(b);
-        nodeButtons[id] = b;
-        nodeSizes[id] = { w: 120, h: 32 };
-        lastNodePos[id] = { tx: NaN, ty: NaN, zi: '', side: '' };
+      if (nodesLayer) {
+        for (const id of BODY_IDS) {
+          const m = models[id];
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.dataset.node = id;
+          b.dataset.side = 'right';
+          b.style.transition = 'none';
+          b.style.setProperty('--node-color', m.color);
+          b.innerHTML = `<strong><i class="star-dot"></i>${esc(m.name)}</strong><small>${esc(m.provider)}</small>`;
+          b.onclick = () => choose(id);
+          b.onmouseenter = () => { hoveredId = id; invalidate(); };
+          b.onmouseleave = () => { if (hoveredId === id) hoveredId = null; invalidate(); };
+          b.onfocus = () => { if (b.matches(':focus-visible')) { hoveredId = id; invalidate(); } };
+          b.onblur = b.onmouseleave;
+          nodesLayer.append(b);
+          nodeButtons[id] = b;
+          nodeSizes[id] = { w: 120, h: 32 };
+          lastNodePos[id] = { tx: NaN, ty: NaN, zi: '', side: '' };
+        }
       }
 
       function activeFocusId() {
         return externalHighlightId || hoveredId || selected || null;
+      }
+
+      function syncFocusAttr() {
+        const focus = activeFocusId() || '';
+        if (root.dataset.focus !== focus) root.dataset.focus = focus;
       }
 
       function updateCamera(w, h) {
@@ -1200,10 +1205,8 @@
         drawCloseEncounterLensing(projectedStars);
         if (options.standalone) {
           positionNodesAndDrawLeaders(w, h);
-        } else if (nodesLayer.dataset.focus !== (focus || '')) {
-          nodesLayer.dataset.focus = focus || '';
-          for (const id of BODY_IDS) nodeButtons[id].dataset.dim = String(!!focus && focus !== id);
         }
+        syncFocusAttr();
 
         // Preserve exact data-active-pulses attribute contract for E2E verification
         const activeStr = nodesList.filter(n => n.active).map(n => n.id).join(',');
@@ -1319,26 +1322,26 @@
             ? new Date(state.server_time).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : 'en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
             : t('statusConnecting');
 
-        let labelsChanged = false;
-        for (const id of BODY_IDS) {
-          const m = models[id];
-          const b = nodeButtons[id];
-          b.style.setProperty('--node-color', m.color);
-          const n = state?.nodes?.find(item => item.id === id);
-          const activity = i18n.activityLabel(n);
-          const satCount = n?.concurrent ? ` · ${n.concurrent}` : '';
-          const pctStr = typeof n?.remaining_pct === 'number' ? `${Math.round(n.remaining_pct)}%` : '';
-          const subText = activity || (lang === 'zh' ? m.role_zh : m.role_en);
-          const nextHtml = !options.standalone
-            ? `<strong><i class="star-dot"></i>${esc(m.provider || m.name)}</strong><small>${esc(subText)}${satCount}</small>`
-            : `<strong><i class="star-dot"></i>${esc(m.name)}${m.provider ? ` · ${esc(m.provider)}` : ''}<em class="star-pct">${pctStr}</em></strong><small>${esc(subText)}${satCount}</small>`;
-          if (nextHtml !== lastButtonHtml[id]) {
-            b.innerHTML = nextHtml;
-            lastButtonHtml[id] = nextHtml;
-            labelsChanged = true;
+        if (nodesLayer) {
+          let labelsChanged = false;
+          for (const id of BODY_IDS) {
+            const m = models[id];
+            const b = nodeButtons[id];
+            b.style.setProperty('--node-color', m.color);
+            const n = state?.nodes?.find(item => item.id === id);
+            const activity = i18n.activityLabel(n);
+            const satCount = n?.concurrent ? ` · ${n.concurrent}` : '';
+            const pctStr = typeof n?.remaining_pct === 'number' ? `${Math.round(n.remaining_pct)}%` : '';
+            const subText = activity || (lang === 'zh' ? m.role_zh : m.role_en);
+            const nextHtml = `<strong><i class="star-dot"></i>${esc(m.name)}${m.provider ? ` · ${esc(m.provider)}` : ''}<em class="star-pct">${pctStr}</em></strong><small>${esc(subText)}${satCount}</small>`;
+            if (nextHtml !== lastButtonHtml[id]) {
+              b.innerHTML = nextHtml;
+              lastButtonHtml[id] = nextHtml;
+              labelsChanged = true;
+            }
           }
+          if (labelsChanged) measureNodeSizes();
         }
-        if (labelsChanged) measureNodeSizes();
         updateEraBadge();
         renderDetail();
         invalidate();
@@ -1518,6 +1521,7 @@
       }
 
       function invalidate() {
+        syncFocusAttr();
         dirty = true;
         if (isHiddenOrCollapsed()) { cancelScheduled(); return; }
         if (!frameId) {

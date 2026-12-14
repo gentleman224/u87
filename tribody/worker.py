@@ -69,7 +69,7 @@ def command(role, reviewing, model):
     return [native_codex(), "exec", *flags, "--sandbox", sandbox, "-"]
 
 
-def execute(argv, workspace, job):
+def execute(argv, workspace, job, *, env=None):
     instruction = ("Independently review the work in this workspace. Do not edit files. "
                    'Return only JSON {"verdict":"approved|changes_requested|escalate_advisor",'
                    '"feedback":"specific evidence, maximum 3000 UTF-8 bytes"}.'
@@ -83,7 +83,7 @@ def execute(argv, workspace, job):
             raise ValueError("missing agy prompt binding")
         argv = [*argv[:-1], "--prompt=" + prompt]
         stdin = ""
-    result = subprocess.run(argv, cwd=workspace, input=stdin, text=True, encoding="utf-8",
+    result = subprocess.run(argv, cwd=workspace, env=env, input=stdin, text=True, encoding="utf-8",
                             capture_output=True, timeout=600, errors="replace")
     if result.returncode or not result.stdout.strip():
         raise ValueError(f"CLI failed or returned empty output (exit {result.returncode})")

@@ -5,6 +5,8 @@ from __future__ import annotations
 import datetime as dt
 import json
 import threading
+import sqlite3
+from contextlib import contextmanager, closing
 import uuid
 from pathlib import Path
 from typing import Any
@@ -70,6 +72,24 @@ class TriBodyStore:
     def __init__(self, data_dir: Path) -> None:
         self.data_dir = data_dir
         ensure_initialized(self.data_dir)
+        self._writing = False
+
+    @contextmanager
+    def writer(self):
+        """Serialize short read-modify-write sections across stdio clients and HTTP."""
+        with _LOCK:
+            if self._writing:
+                yield
+                return
+            # SQLite holds the OS lock only. The existing JSON ledgers remain canonical.
+            with closing(sqlite3.connect(self.data_dir / "writer.sqlite", timeout=10)) as db:
+                db.execute("BEGIN IMMEDIATE")
+                self._writing = True
+                try:
+                    yield
+                finally:
+                    self._writing = False
+                    db.rollback()
 
     @property
     def quotas_path(self) -> Path:
@@ -194,7 +214,7 @@ class TriBodyStore:
             else STAGE_DEFAULT_PROGRESS.get(resolved_stage, 50)
         )
         now = utc_now()
-        with _LOCK:
+        with self.writer():
             tasks = self.get_tasks()
             task = {
                 "task_id": f"T-{uuid.uuid4().hex[:6].upper()}",
@@ -219,7 +239,7 @@ class TriBodyStore:
             return task
 
     def update_task(self, task_id: str, **updates: Any) -> dict[str, Any]:
-        with _LOCK:
+        with self.writer():
             tasks = self.get_tasks()
             for task in tasks:
                 if task.get("task_id") == task_id:
@@ -264,7 +284,7 @@ class TriBodyStore:
         task_id: str | None = None,
         recommended: str | None = None,
     ) -> dict[str, Any]:
-        with _LOCK:
+        with self.writer():
             decisions = self.get_decisions()
             item = {
                 "decision_id": f"D-{uuid.uuid4().hex[:6].upper()}",
@@ -282,7 +302,7 @@ class TriBodyStore:
             return item
 
     def resolve_decision(self, decision_id: str, chosen: str) -> dict[str, Any]:
-        with _LOCK:
+        with self.writer():
             decisions = self.get_decisions()
             for item in decisions:
                 if item.get("decision_id") == decision_id:
@@ -308,7 +328,7 @@ class TriBodyStore:
     ) -> dict[str, Any]:
         if role not in ROLE_IDS:
             raise ValueError(f"role must be one of {ROLE_IDS}")
-        with _LOCK:
+        with self.writer():
             sessions = self.get_sessions()
             now = utc_now()
             for row in sessions:

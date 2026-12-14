@@ -175,3 +175,94 @@ class AutoSyncTests(unittest.TestCase):
         self.assertTrue(restarted.snapshot()["antigravity"]["enabled"])
         self.app.configure(demo=True)
         self.assertEqual(post(url, {"enabled": True}, **local), 403)
+
+    def test_standalone_codex_never_inherits_antigravity_claude_gpt_pool(self):
+        for codex_provider in ("Codex", "Codex CLI", "OpenAI", "GPT-6.3 Astra", "GPT-6 Sol"):
+            with self.subTest(provider=codex_provider):
+                update_config(self.home, {**ON, "roles": {"executor": {"provider": codex_provider}}})
+                self.app.store.set_quota("executor", 77.5)
+                _atomic_write_json(self.cache, usage())
+                snap = self.app.snapshot()
+                self.assertNotIn("executor", snap["antigravity"]["roles"])
+                self.assertEqual(snap["quotas"]["executor"]["remaining_pct"], 77.5)
+                self.assertEqual(snap["quotas"]["executor"]["source"], "manual")
+                self.assertEqual(snap["quotas"]["hub"]["remaining_pct"], 42)
+                self.assertEqual(snap["quotas"]["advisor"]["remaining_pct"], 0)
+                self.assertEqual(snap["quotas"]["advisor"]["pool"], "claude_gpt")
+
+    def test_quota_expiration_staleness_and_clock_skew_boundaries(self):
+        import datetime as dt
+        from tribody.antigravity import MAX_AGE_SECONDS, is_quota_reading_fresh, usage_snapshot
+
+        now = dt.datetime(2026, 12, 14, 12, 0, 0, tzinfo=dt.timezone.utc)
+        base_row = {
+            "remaining_pct": 55.0,
+            "window_label": "5h",
+            "source": "agy_usage",
+            "pool": "gemini",
+            "synced_at": "2026-12-14T12:00:00Z",
+            "resets_at": "2026-12-14T17:00:00Z",
+        }
+        # Boundary: exactly 150s old -> fresh; 151s old -> stale.
+        at_150 = dict(base_row, synced_at=(now - dt.timedelta(seconds=MAX_AGE_SECONDS)).isoformat().replace("+00:00", "Z"))
+        at_151 = dict(base_row, synced_at=(now - dt.timedelta(seconds=MAX_AGE_SECONDS + 1)).isoformat().replace("+00:00", "Z"))
+        self.assertTrue(is_quota_reading_fresh(at_150, now=now))
+        self.assertFalse(is_quota_reading_fresh(at_151, now=now))
+
+        # Clock skew: 5s in future -> tolerated; 6s in future -> rejected.
+        skew_5 = dict(base_row, synced_at=(now + dt.timedelta(seconds=5)).isoformat().replace("+00:00", "Z"))
+        skew_6 = dict(base_row, synced_at=(now + dt.timedelta(seconds=6)).isoformat().replace("+00:00", "Z"))
+        self.assertTrue(is_quota_reading_fresh(skew_5, now=now))
+        self.assertFalse(is_quota_reading_fresh(skew_6, now=now))
+
+        # Elapsed or malformed resets_at, NaN/bool remaining_pct -> rejected.
+        self.assertFalse(is_quota_reading_fresh(dict(base_row, resets_at="2026-12-14T12:00:00Z"), now=now))
+        self.assertFalse(is_quota_reading_fresh(dict(base_row, resets_at="not-a-date"), now=now))
+        self.assertFalse(is_quota_reading_fresh(dict(base_row, remaining_pct=float("nan")), now=now))
+        self.assertFalse(is_quota_reading_fresh(dict(base_row, remaining_pct=True), now=now))
+
+        # All mapped pools stale -> quota_status drops to unavailable, never leaks manual values.
+        cfg = update_config(self.home, ON)
+        _atomic_write_json(self.cache, {"status": "ok", "quotas": {"gemini": at_151, "claude": dict(at_151, pool="claude_gpt")}})
+        manual = self.app.store._manual_quotas()
+        manual["hub"]["remaining_pct"] = 99.0
+        quotas, info = usage_snapshot(self.home, cfg, manual, now=now)
+        self.assertEqual(info["quota_status"], "unavailable")
+        self.assertIsNone(quotas["hub"]["remaining_pct"])
+        self.assertIsNone(quotas["advisor"]["remaining_pct"])
+
+    def test_role_activity_propagation_and_sanitization(self):
+        update_config(self.home, ON)
+        _atomic_write_json(self.cache, usage())
+
+        # Gemini running while Claude is idle (status ok, unattributed 0).
+        gemini_busy = {
+            "status": "ok",
+            "unattributed": 0,
+            "sessions": [
+                {"role": "gemini", "session_id": "COL-AG-GEMINI-01", "label": "Antigravity · Gemini #1", "status": "running"},
+                {"role": "codex", "session_id": "BAD-CODEX", "label": "Should be ignored", "status": "running"},
+                {"role": "claude", "session_id": "IDLE-CLAUDE", "label": "Idle should not emit", "status": "idle"},
+            ],
+        }
+        self.collect_activity.side_effect = [
+            gemini_busy,
+            {"status": "ok", "unattributed": 0, "sessions": []},
+            {"status": "partial", "unattributed": 2, "sessions": []},
+            {"status": "unexpected", "unattributed": -5, "sessions": "corrupt"},
+        ]
+
+        expected_sequence = [
+            ({"hub": "running", "advisor": "idle"}, "ok", 0),
+            ({"hub": "idle", "advisor": "idle"}, "ok", 0),
+            ({"hub": "unknown", "advisor": "unknown"}, "partial", 2),
+            ({"hub": "unknown", "advisor": "unknown"}, "unavailable", 0),
+        ]
+        for expected_roles, expected_status, expected_unattr in expected_sequence:
+            self.app.monitor._next_scan = 0
+            snap = self.app.snapshot()
+            agy = snap["antigravity"]
+            self.assertEqual(agy["role_activity"], expected_roles)
+            self.assertEqual(agy["activity_status"], expected_status)
+            self.assertEqual(agy["unattributed"], expected_unattr)
+            self.assertNotIn("executor", agy["role_activity"])

@@ -104,3 +104,64 @@ class AgyUsageTests(unittest.TestCase):
         ]
         for status in ("invalid_response", "cli_error", "cli_error", "timeout"):
             self.assertEqual(fetch_agy_usage(), {"status": status, "quotas": {}})
+
+    def test_modern_gemini_model_buckets_and_codex_non_inference(self):
+        now = __import__("datetime").datetime(2026, 12, 14, 12, 0, 0, tzinfo=__import__("datetime").timezone.utc)
+        payload = usage(
+            {"name": "Gemini 4 Neon & Flash", "buckets": [
+                {"id": "gemini-4-neon-5h", "remaining_fraction": 0.62, "reset_time": "2026-12-14T17:00:00.12345Z"},
+                {"id": "gemini-3.8-flash-weekly", "remaining_fraction": 0.85, "reset_time": "2026-12-20T00:00:00.123456789+08:00"},
+            ]},
+            {"name": "Codex CLI", "buckets": [
+                {"id": "codex-5h", "remaining_fraction": 0.1},
+                {"id": "gpt-6.3-astra-weekly", "remaining_fraction": 0.2},
+            ]},
+        )
+        result = parse_agy_usage(payload, now=now)
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(list(result["quotas"]), ["gemini"])
+        self.assertEqual(result["quotas"]["gemini"]["remaining_pct"], 62.0)
+        self.assertEqual(result["quotas"]["gemini"]["resets_at"], "2026-12-14T17:00:00Z")
+        self.assertEqual(result["quotas"]["gemini"]["pool"], "gemini")
+
+    def test_elapsed_reset_time_skips_stale_window_or_reports_expired(self):
+        dt_mod = __import__("datetime")
+        now = dt_mod.datetime(2026, 12, 14, 12, 0, 0, tzinfo=dt_mod.timezone.utc)
+        # 5h bucket already elapsed, weekly bucket still valid -> weekly survives!
+        mixed = usage(
+            {"name": "Gemini Models", "buckets": [
+                {"id": "gemini-5h", "remaining_fraction": 0.0, "reset_time": "2026-12-14T11:59:59Z"},
+                {"id": "gemini-weekly", "remaining_fraction": 0.74, "reset_time": "2026-12-19T00:00:00Z"},
+            ]},
+        )
+        res_mixed = parse_agy_usage(mixed, now=now)
+        self.assertEqual(res_mixed["status"], "partial")
+        self.assertEqual(res_mixed["quotas"]["gemini"]["window_label"], "7d")
+        self.assertEqual(res_mixed["quotas"]["gemini"]["remaining_pct"], 74.0)
+
+        # All buckets elapsed -> explicit expired status, no stale numbers exported.
+        all_elapsed = usage(
+            {"name": "Gemini Models", "buckets": [
+                {"id": "gemini-5h", "remaining_fraction": 0.05, "reset_time": "2026-12-14T12:00:00Z"},
+            ]},
+            {"name": "Claude and GPT models", "buckets": [
+                {"id": "3p-5h", "remaining_fraction": 0.1, "reset_time": "2026-12-14T10:00:00Z"},
+            ]},
+        )
+        self.assertEqual(parse_agy_usage(all_elapsed, now=now), {"status": "expired", "quotas": {}})
+
+    @patch("tribody.agy_usage._find_agy", return_value=Path(r"C:\Tools\agy.cmd"))
+    @patch("tribody.agy_usage.subprocess.run")
+    def test_fetch_wraps_windows_cmd_safely_without_shell_true(self, run, _find):
+        payload = usage({"name": "Gemini", "buckets": [{"id": "neon-5h", "remaining_fraction": 0.5}]})
+        run.return_value = subprocess.CompletedProcess([], 0, json.dumps(payload).encode())
+        with patch("tribody.agy_adapter.os.name", "nt"), \
+             patch.dict(os.environ, {"COMSPEC": r"C:\Windows\System32\cmd.exe", "OPENAI_API_KEY": "secret"}, clear=True):
+            result = fetch_agy_usage()
+        self.assertEqual(result["quotas"]["gemini"]["remaining_pct"], 50.0)
+        self.assertEqual(
+            run.call_args.args[0],
+            [r"C:\Windows\System32\cmd.exe", "/d", "/c", r"C:\Tools\agy.cmd", "usage", "--json"],
+        )
+        self.assertFalse(run.call_args.kwargs["shell"])
+        self.assertNotIn("OPENAI_API_KEY", run.call_args.kwargs["env"])

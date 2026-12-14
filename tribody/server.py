@@ -14,11 +14,18 @@ from typing import Any
 
 from .antigravity import AntigravityMonitor
 from .collectors import InboxCollector, collect_local_sessions_metadata
-from .config import _configure_console_utf8, load_config, repo_root, resolve_data_dir, update_config
+from .config import deep_merge, _configure_console_utf8, load_config, repo_root, resolve_data_dir, update_config
 from .demo import build_demo_snapshot, build_demo_tokens
 from .orbit import project_orbit
 from .routing import evaluate_routing, reserve_advisor_gate
 from .store import TriBodyStore, utc_now
+from .scheduler import Scheduler
+from .strategy import Conflict, digest, effective
+
+WORKFLOW_PATHS = {
+    "/api/strategy", "/api/reviews", "/api/reviews/verdict", "/api/scheduler/route",
+    "/api/scheduler/dispatch", "/api/scheduler/claim", "/api/scheduler/finish",
+}
 
 
 def discover_lan_ips() -> list[str]:
@@ -67,6 +74,7 @@ class TriBodyApp:
     ) -> None:
         self.data_dir = data_dir
         self.store = TriBodyStore(data_dir)
+        self.scheduler = Scheduler(self.store)
         self.inbox = InboxCollector(self.store)
         self.web_dir = repo_root() / "web"
         self.assets_dir = repo_root() / "assets"
@@ -81,7 +89,19 @@ class TriBodyApp:
         with self._settings_lock:
             if demo is not None:
                 self.demo_mode = demo
-            config = update_config(self.data_dir, patch) if patch else self.store.get_config()
+            if patch:
+                candidate = deep_merge(load_config(self.data_dir, strict=True), patch)
+                if not all(isinstance(candidate[k], dict) for k in ("routing", "advisor_gates", "roles")):
+                    raise ValueError("invalid routing configuration")
+                age = candidate["routing"]["quota_stale_after_seconds"]
+                if type(age) is not int or age <= 0:
+                    raise ValueError("invalid quota lifetime")
+                for role in ("hub", "executor", "advisor"):
+                    settings = candidate["roles"].get(role)
+                    if not isinstance(settings, dict) or not isinstance(settings.get("model"), str):
+                        raise ValueError("invalid role")
+                effective(candidate)
+            config = update_config(self.data_dir, patch, strict=True) if patch else self.store.get_config()
             self.monitor.configure(config, self.demo_mode)
             return config
 
@@ -115,6 +135,9 @@ class TriBodyApp:
                 "dispatches": self.store.get_dispatches(limit=24),
                 "gates": list(reversed(gates[-20:])),
             }
+        if not use_demo:
+            snap["strategy"] = effective(config)
+            snap["strategy_revision"] = digest(snap["strategy"])
         snap["orbit"] = project_orbit(snap)
         return snap
 
@@ -224,6 +247,9 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                 return
             if path == "/api/state":
                 snap = app.snapshot(force_demo=force_demo, lang=lang_q)
+                if not self._local_settings():
+                    for task in snap["tasks"]:
+                        task.pop("workflow", None)
                 snap["read_only_client"] = app.read_only_lan and not self._is_loopback()
                 snap["can_configure_antigravity"] = self._local_settings() and not (app.demo_mode or snap["is_demo"])
                 self._send_json(snap)
@@ -237,6 +263,25 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
             if path == "/api/tokens":
                 days = int(qs.get("days", ["7"])[0] or 7)
                 self._send_json(app.tokens(days=days, force_demo=force_demo))
+                return
+            if path in ("/api/strategy", "/api/reviews"):
+                if app.demo_mode or force_demo or not self._local_settings():
+                    self._send_json({"error": "local_live_only"}, HTTPStatus.FORBIDDEN)
+                    return
+                if path == "/api/strategy":
+                    project = qs.get("project", ["default"])[0]
+                    try:
+                        policy = effective(app.store.get_config(), project)
+                    except ValueError as exc:
+                        self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                        return
+                    self._send_json(dict(policy, revision=digest(policy), project=project))
+                else:
+                    self._send_json({"reviews": [
+                        dict(r, task_id=t["task_id"]) for t in app.store.get_tasks()
+                        if not qs.get("task_id") or t["task_id"] in qs["task_id"]
+                        for r in t.get("workflow", {}).get("reviews", [])
+                    ]})
                 return
             if path == "/api/config":
                 self._send_json(load_config(app.data_dir))
@@ -280,6 +325,18 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
 
             body = self._read_json_body()
             try:
+                if path in WORKFLOW_PATHS:
+                    if (not self._local_settings() or self.headers.get_content_type() != "application/json"
+                            or urllib.parse.parse_qs(parsed.query).get("demo") == ["1"]):
+                        self._send_json({"error": "local_live_only"}, HTTPStatus.FORBIDDEN)
+                        return
+                    with app._settings_lock:
+                        if app.demo_mode:
+                            self._send_json({"error": "local_live_only"}, HTTPStatus.FORBIDDEN)
+                            return
+                        result = app.scheduler.post(path, body)
+                    self._send_json(result)
+                    return
                 if path == "/api/demo/toggle":
                     app.configure(demo=bool(body.get("enabled", not app.demo_mode)))
                     self._send_json({"ok": True, "demo_mode": app.demo_mode})
@@ -295,6 +352,8 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                     self._send_json({"ok": True, "enabled": body["enabled"]})
                     return
                 if path == "/api/config":
+                    if "strategy" in body or "project_matrices" in body:
+                        raise ValueError("use /api/strategy")
                     # Generic config writes cannot opt a host into local AG data access.
                     if "collectors" in body:
                         if not isinstance(body["collectors"], dict):
@@ -398,6 +457,9 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                     )
                     self._send_json({"ok": True, "row": row})
                     return
+            except Conflict as exc:
+                self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.CONFLICT)
+                return
             except (ValueError, KeyError) as exc:
                 self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
                 return

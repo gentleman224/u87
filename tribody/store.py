@@ -178,6 +178,7 @@ class TriBodyStore:
         status: str = "in_progress",
         stage: str | None = None,
         progress: int | None = None,
+        workflow: dict | None = None,
     ) -> dict[str, Any]:
         if owner not in ROLE_IDS:
             raise ValueError(f"owner must be one of {ROLE_IDS}")
@@ -209,6 +210,8 @@ class TriBodyStore:
                 "created_at": now,
                 "updated_at": now,
             }
+            if workflow is not None:
+                task["workflow"] = workflow
             tasks.insert(0, task)
             _atomic_write_json(self.tasks_path, tasks)
             return task
@@ -218,6 +221,10 @@ class TriBodyStore:
             tasks = self.get_tasks()
             for task in tasks:
                 if task.get("task_id") == task_id:
+                    if "workflow" in task and "workflow" not in updates:
+                        raise ValueError("use scheduler for managed tasks")
+                    if "workflow" in updates:
+                        task["workflow"] = updates["workflow"]
                     now = utc_now()
                     events = task.setdefault("events", [])
                     for key in ("title", "project", "owner", "track", "status", "stage", "progress", "notes", "rework_count", "receipt_verified"):

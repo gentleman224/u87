@@ -29,7 +29,7 @@
 ## 3. 后端接口需求与扩展契约（供 Codex 接手）
 
 ### 3.1 现有已对接接口（保持向后兼容）
-以下为现有服务端接口。下节列出的新端点尚未实现。
+以下为原有服务端接口。下节为设计契约，当前实现和限制见[调度器说明](SCHEDULER.md)。
 - 读接口：`GET /api/health`、`GET /api/state`、`GET /api/orbit`、`GET /api/tokens?days=N`、`GET /api/remote-info`、`GET /api/config`
 - 写接口：`POST /api/demo/toggle`、`POST /api/antigravity`（需 `X-TriBody-Local: 1`）、`POST /api/config`、`POST /api/quotas`、`POST /api/tasks`、`POST /api/tasks/update`、`POST /api/decisions`、`POST /api/decisions/resolve`、`POST /api/sessions`、`POST /api/dispatches`、`POST /api/gates/reserve`、`POST /api/tokens`
 
@@ -106,7 +106,7 @@ Windows、Python 3.14、Playwright Chromium，使用隔离的本地演示服务�
 - `python3 scripts/privacy_audit.py` 扫描受跟踪文件。
 - `python3 scripts/verify_browser.py` 保留原有 13 项，新增策略草稿刷新和多相位恒纪元捕获，共 15 项。另对独立页断言无横纵滚动。未安装的浏览器由脚本标为跳过。
 
-## 5. 后端接手顺序
+## 5. 原始后端接手计划（历史记录）
 
 1. **策略持久化**。先在服务端校验 schema、角色、阈值和只读权限，隔离演示数据。适配器目前从浏览器键 `tribody-division-strategy-v1` 加载矩阵，再用服务器配置覆盖阈值。接入服务端后需优先读取已生效策略，处理版本冲突并保留未保存草稿。建议验证刷新、跨浏览器读取、拒绝非法策略和非 404 错误不回退。
 2. **调度预演**。用同一策略版本输出主责、审核者、额度来源、降级理由及实际模型。若要求独立审核，拒绝把同一实现者当作审核者。预设中的自审行需迁移。Claude 额度不足或未知时保留人工决策，独立 Codex 额度不能由 Antigravity 共享池推断。

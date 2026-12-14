@@ -169,7 +169,11 @@ def main(argv: list[str] | None = None) -> int:
     pv_ck = ver_sub.add_parser("check")
     pv_ck.add_argument("receipt_path")
 
+    from .worker import add_worker, run_worker
+    add_worker(sub)
     args = parser.parse_args(argv)
+    if args.cmd in ("worker", "schedule"):
+        return run_worker(args)
     if args.cmd == "probe":
         result = probe_environment()
         if args.json:

@@ -11,8 +11,15 @@ import unittest
 import uuid
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
-from tribody.activity import _model, collect_activity
+from tribody.activity import (
+    _model,
+    _open_readonly,
+    collect_activity,
+    discover_activity_dirs,
+    role_activity_states,
+)
 
 _RUNNING = "CASCADE_RUN_STATUS_RUNNING"
 _IDLE = "CASCADE_RUN_STATUS_IDLE"
@@ -181,3 +188,298 @@ class ActivityTests(unittest.TestCase):
             return wire[offset:offset + size]
 
         self.assertEqual(_model(read, len(wire), 0, True), "claude")
+
+    def test_modern_gemini_and_claude_model_ids_recognized(self) -> None:
+        gemini_models = [
+            b"gemini-2.5-flash",
+            b"gemini-2.5-pro",
+            b"gemini-3.1-pro",
+            b"gemini-3.8-flash",
+            b"gemini-4-neon",
+            b"gemini-4-carbon",
+            b"gemini-4-hydrogen",
+            b"gemini-4-argon",
+            b"gemini-pro-orchestrator",
+            b"models/gemini-4-neon",
+            b"google/gemini-3.1-pro-high",
+            b"vertex/gemini-2.5-flash",
+            b"MODEL_GEMINI_4_NEON",
+            b"Gemini 4 Neon",
+            b"Gemini 4 Neon (High)",
+            b"Gemini 4 Carbon",
+            b"Gemini 4 Hydrogen",
+            b"Orchestrator (Neon)",
+            b"orchestrator",
+            b"neon",
+            b"carbon",
+            b"hydrogen",
+        ]
+        claude_models = [
+            b"claude-opus-4-6",
+            b"claude-sonnet-4-5",
+            b"Claude Opus 4.6",
+            b"Claude Sonnet 4.5",
+            b"anthropic/claude-opus-4-6",
+            b"MODEL_CLAUDE_4_6_OPUS",
+            b"Orchestrator (Claude)",
+            b"opus-4.6",
+            b"sonnet-4.5",
+        ]
+        for expected, batch in (("gemini", gemini_models), ("claude", claude_models)):
+            for raw_model in batch:
+                with self.subTest(expected=expected, raw_model=raw_model):
+                    wire = _executor(raw_model, step=10)
+                    self.assertEqual(_model(lambda pos, n, w=wire: w[pos:pos + n], len(wire), 2, False), expected)
+                    gen_wire = _blob(2, _varint(3)) + _blob(3, _blob(28, raw_model))
+                    self.assertEqual(
+                        _model(lambda pos, n, w=gen_wire: w[pos:pos + n], len(gen_wire), 2, True),
+                        expected,
+                    )
+
+    def test_codex_openai_gpt_claude_code_and_unsafe_models_never_attributed(self) -> None:
+        excluded_models = [
+            b"codex",
+            b"codex-mini",
+            b"gpt-5.3-codex",
+            b"gpt-6.3-astra",
+            b"gpt-6-sol",
+            b"gpt-4o",
+            b"openai/gpt-5",
+            b"o3-mini",
+            b"o4-mini",
+            b"claude-code",
+            b"Claude Code",
+            b"3p-5h",
+            b"3p-weekly",
+            b"gemini-4-neon\x00spoof",
+            b"gemini-4-neon\ninjected",
+            b"gemini-" + b"a" * 130,
+        ]
+        for raw_model in excluded_models:
+            with self.subTest(raw_model=raw_model):
+                sid = self.summary(self.cli)
+                self.session(self.cli, sid, _executor(raw_model))
+        snap = self.snapshot()
+        self.assertEqual(snap["sessions"], [])
+        self.assertEqual(snap["unattributed"], len(excluded_models))
+        self.assertEqual(snap["status"], "partial")
+        self.assertEqual(role_activity_states(snap), {"gemini": "unknown", "claude": "unknown"})
+
+    def test_busy_to_idle_and_stale_expiration_transitions(self) -> None:
+        sid = self.summary(self.desktop, age=5)
+        self.session(self.desktop, sid, _executor(b"Gemini 4 Neon"))
+        roles = {"hub": "gemini", "advisor": "claude"}
+
+        # Fresh running turn: hub is running, advisor is cleanly idle.
+        live = collect_activity(home=self.home, now_ts=_NOW, include_role_states=True)
+        self.assertEqual(live["status"], "ok")
+        self.assertEqual([s["role"] for s in live["sessions"]], ["gemini"])
+        self.assertEqual(live["role_states"], {"gemini": "running", "claude": "idle"})
+        self.assertEqual(role_activity_states(live, roles), {"hub": "running", "advisor": "idle"})
+
+        # Exact boundary at 300s is still fresh; at 301s it expires so it never stays stuck running.
+        at_boundary = collect_activity(home=self.home, now_ts=_NOW + 295)
+        self.assertEqual(len(at_boundary["sessions"]), 1)
+        expired = collect_activity(home=self.home, now_ts=_NOW + 296)
+        self.assertEqual(expired, {"sessions": [], "unattributed": 0, "status": "partial"})
+        self.assertEqual(role_activity_states(expired, roles), {"hub": "unknown", "advisor": "unknown"})
+
+        # Custom shorter freshness window also expires cleanly.
+        custom_expired = collect_activity(home=self.home, now_ts=_NOW + 60, fresh_seconds=60)
+        self.assertEqual(custom_expired, {"sessions": [], "unattributed": 0, "status": "partial"})
+        for bad_fresh in (0, -5, float("nan"), float("inf"), True):
+            with self.assertRaises(ValueError):
+                collect_activity(home=self.home, now_ts=_NOW, fresh_seconds=bad_fresh)  # type: ignore[arg-type]
+
+        # Terminal / waiting Cascade statuses transition cleanly back to idle (ok, not partial).
+        for terminal in (
+            "CASCADE_RUN_STATUS_IDLE",
+            "CASCADE_RUN_STATUS_COMPLETED",
+            "CASCADE_RUN_STATUS_DONE",
+            "CASCADE_RUN_STATUS_WAITING_FOR_USER",
+            "CASCADE_RUN_STATUS_CANCELLED",
+            "CASCADE_RUN_STATUS_ERROR",
+        ):
+            with self.subTest(terminal=terminal):
+                self.summary(self.desktop, sid=sid, status=terminal, age=1)
+                done_snap = self.snapshot()
+                self.assertEqual(done_snap, {"sessions": [], "unattributed": 0, "status": "ok"})
+                self.assertEqual(role_activity_states(done_snap, roles), {"hub": "idle", "advisor": "idle"})
+
+    def test_partial_unattributed_keeps_confirmed_role_running_and_other_unknown(self) -> None:
+        gemini_sid = self.summary(self.cli)
+        self.session(self.cli, gemini_sid, _executor(b"gemini-4-carbon"))
+        codex_sid = self.summary(self.cli)
+        self.session(self.cli, codex_sid, _executor(b"gpt-6.3-astra"))
+
+        snap = self.snapshot()
+        self.assertEqual(snap["status"], "partial")
+        self.assertEqual(snap["unattributed"], 1)
+        self.assertEqual([s["role"] for s in snap["sessions"]], ["gemini"])
+        self.assertEqual(
+            role_activity_states(snap, {"hub": "gemini", "advisor": "claude"}),
+            {"hub": "running", "advisor": "unknown"},
+        )
+        # Legacy 3-key or malformed inputs degrade safely in role_activity_states.
+        self.assertEqual(role_activity_states(None, {"hub": "gemini"}), {"hub": "unknown"})
+        self.assertEqual(
+            role_activity_states({"sessions": [], "status": "ok", "unattributed": 0}),
+            {"gemini": "idle", "claude": "idle"},
+        )
+
+    def test_windows_userprofile_and_localappdata_path_discovery(self) -> None:
+        # Pure Windows drive-letter path discovery and desktop-before-CLI ordering.
+        win_dirs = discover_activity_dirs(
+            env={
+                "userprofile": r'"C:\Profiles\Dev"',
+                "localappdata": r"C:\Profiles\Dev\AppData\Local",
+                "HOME": "relative/ignored",
+            },
+            is_windows=True,
+        )
+        rendered = [str(p).replace("\\", "/") for p in win_dirs]
+        self.assertIn("C:/Profiles/Dev/.gemini/antigravity", rendered)
+        self.assertIn("C:/Profiles/Dev/.gemini/antigravity-cli", rendered)
+        self.assertIn("C:/Profiles/Dev/AppData/Local/Antigravity", rendered)
+        self.assertIn("C:/Profiles/Dev/AppData/Local/Antigravity-CLI", rendered)
+        self.assertLess(
+            rendered.index("C:/Profiles/Dev/.gemini/antigravity"),
+            rendered.index("C:/Profiles/Dev/.gemini/antigravity-cli"),
+        )
+        self.assertLess(
+            rendered.index("C:/Profiles/Dev/AppData/Local/Antigravity"),
+            rendered.index("C:/Profiles/Dev/AppData/Local/Antigravity-CLI"),
+        )
+        self.assertFalse(any("relative/ignored" in p for p in rendered))
+
+        # Simulated Windows filesystem layout via USERPROFILE + LOCALAPPDATA env vars.
+        with tempfile.TemporaryDirectory() as tmp:
+            win_profile = Path(tmp) / "win_profile"
+            win_local = win_profile / "AppData" / "Local"
+            desktop_root = win_profile / ".gemini" / "antigravity"
+            cli_root = win_local / "Antigravity-CLI"
+            shared_sid = self.summary(desktop_root, status=_IDLE, age=0)
+            self.summary(cli_root, sid=shared_sid, status=_RUNNING, age=2)
+            self.session(cli_root, shared_sid, _executor(b"Gemini 4 Hydrogen"))
+
+            snap = collect_activity(
+                env={"USERPROFILE": str(win_profile), "LOCALAPPDATA": str(win_local)},
+                is_windows=True,
+                now_ts=_NOW,
+            )
+            self.assertEqual(snap["status"], "ok")
+            self.assertEqual([s["role"] for s in snap["sessions"]], ["gemini"])
+
+        # Empty explicit env never leaks real host HOME.
+        self.assertEqual(
+            collect_activity(env={}, now_ts=_NOW),
+            {"sessions": [], "unattributed": 0, "status": "unavailable"},
+        )
+
+    def test_readonly_lock_and_symlink_safety(self) -> None:
+        sid = self.summary(self.desktop)
+        session_path = self.session(self.desktop, sid, _executor(b"gemini-4-neon"))
+
+        # _open_readonly enforces PRAGMA query_only = ON and blocks writes.
+        with closing(_open_readonly(session_path)) as conn:
+            with self.assertRaises(sqlite3.OperationalError):
+                conn.execute("CREATE TABLE forbidden_write (x INTEGER)")
+
+        # Locked summary DB degrades gracefully without raising.
+        with patch("tribody.activity._open_readonly", side_effect=sqlite3.OperationalError("database is locked")):
+            self.assertEqual(self.snapshot(), {"sessions": [], "unattributed": 0, "status": "unavailable"})
+
+        # Locked summary DB on desktop while CLI DB is readable yields partial.
+        cli_sid = self.summary(self.cli)
+        self.session(self.cli, cli_sid, _executor(b"claude-opus-4-6"))
+        real_open = _open_readonly
+
+        def lock_desktop_only(path: Path) -> sqlite3.Connection:
+            if path == self.desktop / "conversation_summaries.db":
+                raise sqlite3.OperationalError("database is locked")
+            return real_open(path)
+
+        with patch("tribody.activity._open_readonly", side_effect=lock_desktop_only):
+            snap = self.snapshot()
+            self.assertEqual(snap["status"], "partial")
+            self.assertEqual([s["role"] for s in snap["sessions"]], ["claude"])
+
+        # Locked per-session DB degrades that turn to unattributed (partial), not a crash.
+        def lock_session_only(path: Path) -> sqlite3.Connection:
+            if path == session_path:
+                raise sqlite3.OperationalError("database is locked")
+            return real_open(path)
+
+        with patch("tribody.activity._open_readonly", side_effect=lock_session_only):
+            snap = self.snapshot()
+            self.assertEqual(snap["status"], "partial")
+            self.assertEqual(snap["unattributed"], 1)
+            self.assertEqual([s["role"] for s in snap["sessions"]], ["claude"])
+
+        # Symlinked DB file is rejected cleanly.
+        sym_db = self.desktop / "conversations" / f"{uuid.uuid4()}.db"
+        os.symlink(session_path, sym_db)
+        self.addCleanup(lambda: sym_db.unlink(missing_ok=True))
+        with self.assertRaises(ValueError):
+            _open_readonly(sym_db)
+
+        # Orphan -wal without -shm is rejected rather than creating sidecars.
+        orphan_wal = Path(str(session_path) + "-wal")
+        orphan_wal.write_bytes(b"wal")
+        self.addCleanup(lambda: orphan_wal.unlink(missing_ok=True))
+        with self.assertRaises(ValueError):
+            _open_readonly(session_path)
+
+    def test_schema_variants_numeric_timestamps_and_zero_body_reads(self) -> None:
+        # Variant 1: updated_at (epoch ms), omitted killed & last_user_input_step_index, private body columns.
+        self.desktop.mkdir(parents=True, exist_ok=True)
+        sid = str(uuid.uuid4())
+        with closing(sqlite3.connect(self.desktop / "conversation_summaries.db")) as db, db:
+            db.execute(
+                "CREATE TABLE conversation_summaries ("
+                "conversation_id TEXT PRIMARY KEY, status TEXT, updated_at INTEGER, "
+                "title TEXT, prompt_body TEXT)"
+            )
+            db.execute(
+                "INSERT INTO conversation_summaries VALUES (?, ?, ?, 'SECRET TITLE', 'SECRET PROMPT BODY')",
+                (sid, "  cascade_run_status_running  ", (_NOW - 10) * 1000),
+            )
+        session_path = self.desktop / "conversations" / f"{sid}.db"
+        session_path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(session_path)) as db, db:
+            # Executor table without idx column (orders by rowid DESC), and no steps table.
+            db.execute("CREATE TABLE executor_metadata (data BLOB)")
+            db.execute("CREATE TABLE messages (body TEXT)")
+            db.execute("INSERT INTO messages VALUES ('TOP SECRET CHAT TRANSCRIPT')")
+            db.execute("INSERT INTO executor_metadata VALUES (?)", (_executor(b"Gemini 3.1 Pro", step=0),))
+
+        snap = self.snapshot()
+        self.assertEqual(snap["status"], "ok")
+        self.assertEqual([s["role"] for s in snap["sessions"]], ["gemini"])
+        dumped = json.dumps(snap, ensure_ascii=False)
+        for secret in ("SECRET TITLE", "SECRET PROMPT BODY", "TOP SECRET CHAT TRANSCRIPT", sid):
+            self.assertNotIn(secret, dumped)
+
+        # Variant 2: summary table missing required columns degrades cleanly.
+        self.cli.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(self.cli / "conversation_summaries.db")) as db, db:
+            db.execute("CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY)")
+            db.execute("INSERT INTO conversation_summaries VALUES (?)", (str(uuid.uuid4()),))
+        snap_partial = self.snapshot()
+        self.assertEqual(snap_partial["status"], "partial")
+        self.assertEqual([s["role"] for s in snap_partial["sessions"]], ["gemini"])
+
+        # Variant 3: executor_metadata missing data column stays unattributed cleanly (and epoch seconds work).
+        bad_sid = str(uuid.uuid4())
+        with closing(sqlite3.connect(self.desktop / "conversation_summaries.db")) as db, db:
+            db.execute(
+                "INSERT INTO conversation_summaries VALUES (?, ?, ?, 'T', 'P')",
+                (bad_sid, _RUNNING, _NOW - 5),
+            )
+        bad_session = self.desktop / "conversations" / f"{bad_sid}.db"
+        with closing(sqlite3.connect(bad_session)) as db, db:
+            db.execute("CREATE TABLE executor_metadata (idx INTEGER PRIMARY KEY, payload BLOB)")
+            db.execute("INSERT INTO executor_metadata VALUES (0, ?)", (b"anything",))
+        snap_bad = self.snapshot()
+        self.assertEqual(snap_bad["status"], "partial")
+        self.assertEqual(snap_bad["unattributed"], 1)

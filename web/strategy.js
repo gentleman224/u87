@@ -65,17 +65,17 @@
     quota_conservation: {
       title_zh: '省额护航 · 稳态节能',
       title_en: 'Quota Conservation',
-      desc_zh: 'Gemini 负责规划、视觉与仲裁，Codex 负责工程和测试，双方互审。Claude 仅按需确认。',
-      desc_en: 'Gemini plans, designs and arbitrates. Codex builds and tests. They review each other, with Claude on request.',
+      desc_zh: 'Claude 定视觉方向并验收成品，Gemini 和 Codex 负责制作与测试。每次顾问调用需确认。',
+      desc_en: 'Claude sets visual direction and reviews the final result. Gemini and Codex build and test. Confirm each advisor call.',
       weights: { hub: 4.2, executor: 3.4, advisor: 2.0 },
       matrix: {
         architecture_planning: { primary: 'hub', reviewer: 'executor' },
-        visual_aesthetic_design: { primary: 'hub', reviewer: 'executor' },
+        visual_aesthetic_design: { primary: 'hub', reviewer: 'advisor' },
         multi_file_engineering: { primary: 'executor', reviewer: 'hub' },
         test_and_verification: { primary: 'executor', reviewer: 'hub' },
         rework_arbitration: { primary: 'hub', reviewer: 'executor' },
       },
-      thresholds: { hub_thin_threshold_pct: 40, executor_recovery_threshold_pct: 30, advisor_breaker_threshold_pct: 40, advisor_5h_gate_limit: 1 },
+      thresholds: { hub_thin_threshold_pct: 40, executor_recovery_threshold_pct: 30, advisor_breaker_threshold_pct: 40, advisor_5h_gate_limit: 2 },
     },
   };
 
@@ -288,6 +288,9 @@
             policy.preset = btn.dataset.preset;
             policy.division_matrix = structuredClone(p.matrix);
             policy.thresholds = structuredClone(p.thresholds);
+            if (policy.preset === 'quota_conservation') {
+              policy.mutual_review.advisor_brief_max_kb = Math.min(2, policy.mutual_review.advisor_brief_max_kb);
+            }
             render();
           };
         });

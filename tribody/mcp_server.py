@@ -74,6 +74,9 @@ SERVER_INSTRUCTIONS = (
     "Claude is reserved for aesthetic/critical gates (<=3KB briefs). Dispatch requires preview first, "
     "then confirm=true with route_id and idempotency_key.\n\n"
     "Operational rules:\n"
+    "- For visual work with advisor review, create a task with auto_decompose=true. Ask Claude to set "
+    "direction on the Design child before production. Gemini/Codex build and verify. Use the parent for "
+    "Claude's final visual acceptance only. Confirm both calls separately. Never substitute a test pass for visual approval.\n"
     "- Pass `workspace` (absolute path to the active project) whenever working outside the default CWD.\n"
     "- Never bypass preview: call `3bp_dispatch_task` with `confirm=false` first, verify the route, "
     "then call again with `confirm=true`, `route_id`, and a unique `idempotency_key`.\n"
@@ -197,14 +200,14 @@ STRATEGY_PRESETS: dict[str, dict[str, Any]] = {
     "quota_conservation": {
         "title_zh": "省额护航 · 稳态节能",
         "title_en": "Quota Conservation",
-        "desc_zh": "Gemini 负责规划、视觉与仲裁，Codex 负责工程和测试，双方互审。Claude 仅按需确认。",
-        "desc_en": "Gemini plans, designs and arbitrates. Codex builds and tests. They review each other, with Claude on request.",
+        "desc_zh": "Claude 定视觉方向并验收成品，Gemini 和 Codex 负责制作与测试。每次顾问调用需确认。",
+        "desc_en": "Claude sets visual direction and reviews the final result. Gemini and Codex build and test. Confirm each advisor call.",
         "policy": {
             "schema_version": 1,
             "preset": "quota_conservation",
             "division_matrix": {
                 "architecture_planning": {"primary": "hub", "reviewer": "executor"},
-                "visual_aesthetic_design": {"primary": "hub", "reviewer": "executor"},
+                "visual_aesthetic_design": {"primary": "hub", "reviewer": "advisor"},
                 "multi_file_engineering": {"primary": "executor", "reviewer": "hub"},
                 "test_and_verification": {"primary": "executor", "reviewer": "hub"},
                 "rework_arbitration": {"primary": "hub", "reviewer": "executor"},
@@ -219,7 +222,7 @@ STRATEGY_PRESETS: dict[str, dict[str, Any]] = {
                 "hub_thin_threshold_pct": 40,
                 "executor_recovery_threshold_pct": 30,
                 "advisor_breaker_threshold_pct": 40,
-                "advisor_5h_gate_limit": 1,
+                "advisor_5h_gate_limit": 2,
             },
         },
     },
@@ -1056,11 +1059,17 @@ class TriBodyMCPServer:
             raw_subtasks = args.get("subtasks")
             if raw_subtasks is None and args.get("auto_decompose") is True:
                 if domain == "visual_aesthetic_design":
+                    if plan["reviewer"] == "advisor":
+                        workflow["visual_stage"] = "final_acceptance"
+                        workflow["acceptance_criteria"] = [
+                            *acceptance, "Claude compares final renders with the approved visual direction after testing."
+                        ]
                     raw_subtasks = [
                         {
                             "title": f"[Design] {goal}",
                             "domain": "visual_aesthetic_design",
-                            "intent": f"Define visual direction & layout spec for: {intent}",
+                            "intent": (f"Summarize constraints for Claude to define visual direction and acceptance criteria: {intent}"
+                                       if plan["reviewer"] == "advisor" else f"Define visual direction & layout spec for: {intent}"),
                             "non_goals": non_goals or ["Avoid unrelated backend rewrites"],
                             "acceptance_criteria": ["Visual hierarchy & design contract confirmed"],
                             "size": "small",

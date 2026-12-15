@@ -845,12 +845,19 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
     def test_advisor_5h_gate_cap_blocks_exhausted_requests(self) -> None:
         result, err = _call_tool(self.server, "3bp_update_strategy", {"preset": "quota_conservation"})
         self.assertFalse(err)
-        for row in result["strategy"]["division_matrix"].values():
-            self.assertEqual(set(row.values()), {"hub", "executor"})
-        # Explicitly request Claude for this test of the one-review limit.
-        _call_tool(self.server, "3bp_update_strategy", {
-            "division_matrix": {"visual_aesthetic_design": {"primary": "hub", "reviewer": "advisor"}},
+        for domain, row in result["strategy"]["division_matrix"].items():
+            if domain == "visual_aesthetic_design":
+                self.assertEqual(row, {"primary": "hub", "reviewer": "advisor"})
+            else:
+                self.assertEqual(set(row.values()), {"hub", "executor"})
+        self.assertEqual(result["strategy"]["thresholds"]["advisor_5h_gate_limit"], 2)
+        design, err = _call_tool(self.server, "3bp_create_task", {
+            "domain": "visual_aesthetic_design", "goal": "Plan visual hierarchy", "auto_decompose": True,
         })
+        self.assertFalse(err)
+        self.assertEqual(design["task"]["workflow"]["visual_stage"], "final_acceptance")
+        self.assertEqual([t["workflow"]["reviewer"] for t in design["subtasks"]], ["advisor", "hub", "hub"])
+        _call_tool(self.server, "3bp_update_strategy", {"thresholds": {"advisor_5h_gate_limit": 1}})
         snap, _ = snapshot_hash(self.workspace)
 
         for idx in (1, 2):

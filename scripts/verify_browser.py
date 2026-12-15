@@ -237,7 +237,10 @@ def main() -> int:
                         for primary in page.locator("[data-matrix-primary]").all():
                             key = primary.get_attribute("data-matrix-primary")
                             reviewer = page.locator(f'[data-matrix-reviewer="{key}"]')
-                            assert {primary.input_value(), reviewer.input_value()} == {"hub", "executor"}
+                            if key == "visual_aesthetic_design":
+                                assert (primary.input_value(), reviewer.input_value()) == ("hub", "advisor")
+                            else:
+                                assert {primary.input_value(), reviewer.input_value()} == {"hub", "executor"}
                         page.locator("[data-review-key]").press("Home")
                         with page.expect_response(lambda response: "/api/state?" in response.url) as refresh:
                             page.click("#refreshBtn")

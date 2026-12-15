@@ -41,6 +41,9 @@ def _check_pwa_and_controls(page, base):
     assert page.locator("#demoToggle, #tab-setup, #lanDialog, #lanBtn").count() == 0
     assert page.locator('[data-tab]').count() == 3
     assert page.locator('[data-regime="stable"]').get_attribute("aria-pressed") == "true"
+    assert page.locator("#newTaskBtn, #newTaskDialog, #newTaskForm").count() == 0
+    page.keyboard.press("n")
+    assert page.locator("dialog[open]").count() == 0
     page.keyboard.press("d")
     page.keyboard.press("4")
     assert page.request.get(base + "/api/state").json()["is_demo"] is True
@@ -183,7 +186,7 @@ def main() -> int:
                         assert page.locator("#popoverTasks .popover-task-row").count() >= 1
                         checks["menubar_dropdown_popover"] = True
 
-                        # Close popover, test Command Palette, iPad/LAN modal, Usage tab & Bilingual switch
+                        # Close popover, test Command Palette, Usage tab & Bilingual switch
                         page.keyboard.press("Escape")
                         page.wait_for_timeout(150)
                         assert not page.locator("#menuBarPopover").is_visible()
@@ -192,6 +195,8 @@ def main() -> int:
                             page.keyboard.press(shortcut)
                             assert page.locator("#cmdDialog").is_visible(), shortcut
                             assert page.locator("#cmdQuery").evaluate("(el) => el === document.activeElement")
+                            page.fill("#cmdQuery", "> New Task")
+                            assert "New Task (N)" not in page.locator("#cmdDialog").inner_text()
                             page.keyboard.press(shortcut)
                             assert not page.locator("#cmdDialog").is_visible(), shortcut
                         expected_shortcut = page.evaluate("() => /Mac|iPhone|iPad|iPod/i.test(navigator.userAgentData?.platform || navigator.platform) ? '⌘K' : 'Ctrl+K'")

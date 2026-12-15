@@ -479,7 +479,6 @@
     }
     if ($('statusText')) $('statusText').textContent = t(isDemo ? 'statusDemo' : 'statusLive');
     if ($('readOnlyPill')) $('readOnlyPill').hidden = !ro;
-    if ($('newTaskBtn')) $('newTaskBtn').hidden = ro;
   }
 
   function renderAll() {
@@ -598,7 +597,6 @@
       ['> Refresh (R)', () => $('refreshBtn').click()],
       ['> Open Fullscreen 3D Observatory', () => window.open('/orbit', '_blank')],
       ...($('popoverCalibrate').hidden ? [] : [['> Calibrate Role Quota', () => $('quotaDialog').showModal()]]),
-      ['> New Task (N)', () => $('newTaskDialog').showModal()],
     ];
     const tasks = (state?.tasks || []).map(tk => [`${tk.task_id} · ${tk.title}`, () => openTaskDetail(tk.task_id)]);
     const pool = isAction ? actions : [...actions, ...tasks];
@@ -785,18 +783,7 @@
     try { await navigator.clipboard.writeText(text); showToast(t('copied')); } catch {}
   };
 
-  $('newTaskBtn').onclick = () => $('newTaskDialog').showModal();
   document.querySelectorAll('[data-close-modal]').forEach(btn => { btn.onclick = () => btn.closest('dialog').close(); });
-
-  $('newTaskForm').onsubmit = async e => {
-    e.preventDefault();
-    const fd = new FormData(e.target);
-    if (state?.is_demo) return showToast(t('statusDemo'));
-    await api('/api/tasks', { method: 'POST', body: JSON.stringify(Object.fromEntries(fd.entries())) });
-    e.target.reset();
-    $('newTaskDialog').close();
-    await refresh();
-  };
 
   $('quotaForm').onsubmit = async e => {
     e.preventDefault();
@@ -837,7 +824,6 @@
     else if (key === 'p') orbitScene.perturb();
     else if (key === 'r') refresh();
     else if (key === 't') $('themeBtn').click();
-    else if (key === 'n' && !$('newTaskBtn').hidden) $('newTaskBtn').click();
     else if (key === '/') { e.preventDefault(); document.querySelector('[data-tab="overview"]').click(); $('taskSearch').focus(); }
     else if (e.key === '?') $('helpDialog').showModal();
   });

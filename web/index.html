@@ -90,7 +90,6 @@
           <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
         </div>
 
-        <button type="button" id="newTaskBtn" class="primary" data-i18n="btnNewTask">New task</button>
       </div>
     </div>
   </header>
@@ -185,53 +184,6 @@
 
   </main>
 
-  <!-- New Task -->
-  <dialog id="newTaskDialog">
-    <h2 data-i18n="modalNewTask">Create Task</h2>
-    <form id="newTaskForm">
-      <label><span data-i18n="fieldTitle">Goal</span>
-        <input name="title" required data-i18n-ph="fieldTitlePh" placeholder="One clear, single-axis outcome">
-      </label>
-      <div class="field-row">
-        <label><span data-i18n="fieldProject">Project</span>
-          <input name="project" value="default">
-        </label>
-        <label><span data-i18n="fieldOwner">Assigned Role</span>
-          <select name="owner">
-            <option value="hub">Hub</option>
-            <option value="executor" selected>Executor</option>
-            <option value="advisor">Advisor</option>
-          </select>
-        </label>
-      </div>
-      <div class="field-row">
-        <label><span data-i18n="fieldTrack">Routing Track</span>
-          <select name="track">
-            <option value="track0">Track 0 (Direct)</option>
-            <option value="track1">Track 1 (Compress)</option>
-            <option value="track2" selected>Track 2 (Heavy Execute)</option>
-            <option value="gate">Advisor Gate</option>
-          </select>
-        </label>
-        <label><span data-i18n="fieldStage">Stage</span>
-          <select name="stage">
-            <option value="intake">Intake</option>
-            <option value="plan">Plan</option>
-            <option value="execute" selected>Execute</option>
-            <option value="review">Verify</option>
-          </select>
-        </label>
-      </div>
-      <label><span data-i18n="fieldNotes">Notes &amp; Verification Criteria</span>
-        <textarea name="notes" rows="3" data-i18n-ph="fieldNotesPh"></textarea>
-      </label>
-      <div class="dialog-actions">
-        <button type="button" class="ghost" data-close-modal data-i18n="btnCancel">Cancel</button>
-        <button type="submit" class="primary" data-i18n="btnSubmit">Create</button>
-      </div>
-    </form>
-  </dialog>
-
   <!-- Quota Calibration -->
   <dialog id="quotaDialog">
     <h2 data-i18n="modalQuota">Calibrate Role Quota</h2>
@@ -293,7 +245,6 @@
       <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>Tabs</dd></div>
       <div><dt><kbd data-i18n="btnCmd">Ctrl+K</kbd></dt><dd>Command palette</dd></div>
       <div><dt><kbd>M</kbd></dt><dd>Menu-bar HUD</dd></div>
-      <div><dt><kbd>N</kbd></dt><dd>New task</dd></div>
       <div><dt><kbd>P</kbd></dt><dd>Perturb gravity</dd></div>
       <div><dt><kbd>R</kbd></dt><dd>Refresh</dd></div>
       <div><dt><kbd>T</kbd></dt><dd>Theme</dd></div>

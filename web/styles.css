@@ -383,21 +383,26 @@ label { display:block; font-size:13px; color:var(--ink-2); margin-top:9px }
 }
 
 /* Home: fixed sight lines, independent of the free-orbit camera. */
-#orbitMount { height:clamp(440px,54vh,690px); container-type:size }
+/* Three Suns: keep the roster still while the bodies move. */
+#orbitMount { height:clamp(430px,53vh,720px); container-type:size; background:#04060a }
+#orbitMount .orbit-stage { background:linear-gradient(90deg,#03060bea,transparent 41%),url('/limb.webp') center/100% 100% no-repeat }
 #orbitMount canvas { cursor:default; touch-action:pan-y }
-#orbitMount .orbit-header { left:var(--gutter) }
-#orbitMount .orbit-sync { margin-left:0; font-family:var(--mono) }
-#skyTitle { font-size:15px; font-weight:550; letter-spacing:.06em }
-#skyCount { color:var(--ink-2); font-size:12px; margin-left:8px; white-space:pre }
-.sky-label { position:absolute; z-index:4; padding:3px 9px; display:flex; gap:9px; align-items:center; white-space:nowrap; transform:translateX(-50%); font-size:13px; color:var(--ink-1); border-radius:5px }
-.sky-label b { font-weight:550; font-size:16px }
-.sky-label span { color:var(--ink-2); font-size:12px }
-.sky-label[data-signal=running] span { color:white; font-weight:650 }
-#sky-hub { top:calc(23.5% - 80px); left:50% }
-#sky-executor,#sky-advisor { top:calc(65% + 45px) }
-#sky-executor { left:calc(50% - min(26.5cqw,57cqh)) }
-#sky-advisor { left:calc(50% + min(26.5cqw,57cqh)) }
+#orbitMount .orbit-header { left:var(--gutter); top:15%; color:#f3f6ff }
+#orbitMount .orbit-era-pill { display:grid; gap:13px }
+#orbitMount .orbit-era-pill::before { content:'3BP    /    OBSERVATORY'; font:10px var(--mono); letter-spacing:.21em; color:#a7b7ce; white-space:pre }
+#orbitMount .orbit-sync { position:absolute; top:61cqh; margin:0; color:#a1b3c9; font:11px var(--mono); white-space:nowrap }
+#skyTitle { font:500 clamp(32px,3.1vw,54px)/1.16 "Songti SC","SimSun",serif; letter-spacing:.1em }
+#skyCount { color:#bdc8d7; font-size:13px; white-space:pre }
+#orbitMount .sky-label { position:absolute; z-index:4; left:calc(var(--gutter) - 10px); padding:0 10px; height:clamp(34px,7cqh,48px); width:clamp(178px,17vw,274px); display:flex; flex-direction:row; gap:13px; align-items:center; white-space:nowrap; color:#f2f5fc; border-radius:6px }
+#orbitMount .sky-label::before { content:''; width:7px; height:7px; border-radius:50%; background:var(--star); box-shadow:0 0 12px var(--star) }
+.sky-label b { font-weight:500; font-size:16px }
+.sky-label span { margin-left:auto; color:#acbacc; font-size:12px }
+.sky-label[data-signal=running] span { color:var(--star); font-weight:600 }
+#orbitMount #sky-hub { top:45%; --star:#8cc4ff }
+#orbitMount #sky-executor { top:54%; --star:#92e8b8 }
+#orbitMount #sky-advisor { top:63%; --star:#ffb46a }
 #orbitMount[data-offline] .sky-label { opacity:.65 }
+
 .handoff-row,.handoff,.station-name,.period,.station-foot { display:flex; align-items:center }
 .handoff-row { border-block:1px solid var(--line); min-height:54px; gap:30px; font-size:13px }
 .handoff-row>strong { white-space:nowrap; font-weight:550 }
@@ -434,8 +439,8 @@ label { display:block; font-size:13px; color:var(--ink-2); margin-top:9px }
   #quotaGrid { grid-template-columns:1fr; gap:16px }
   #quotaGrid .quota-card { padding:8px 4px; border-left:none }
   .period i { display:block }
-  .sky-label { gap:4px; flex-direction:column }
-  #sky-hub { top:calc(23.5% - 95px) }
+
+
   .handoff-row { gap:8px }
   .handoff { flex-wrap:wrap }
   .handoff-title { display:none }
@@ -491,3 +496,5 @@ label { display:block; font-size:13px; color:var(--ink-2); margin-top:9px }
 .model-mark[data-model-role=executor] { background:#5ed6b0 }
 .model-mark[data-model-role=advisor] { background:#f2a36b }
 #modelUsage tbody th small { margin-left:9px; color:var(--ink-3); font-size:11px }
+
+#orbitMount #skyKey { color:#b6c3d6; font-size:11px; bottom:7% }

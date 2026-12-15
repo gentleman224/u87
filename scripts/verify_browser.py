@@ -41,6 +41,8 @@ def _check_pwa_and_controls(page, base):
     assert page.locator("#demoToggle, #tab-setup, #lanDialog, #lanBtn").count() == 0
     assert page.locator('[data-tab]').count() == 3
     assert page.locator(".sky-label").count() == 3
+    assert page.locator("#orbitMount .orbit-sync").inner_text().startswith(("快照时间 ", "Snapshot "))
+    assert page.locator("#skyKey").evaluate("e => parseFloat(getComputedStyle(e).fontSize)") >= 13
     assert page.locator("#newTaskBtn, #newTaskDialog, #newTaskForm").count() == 0
     page.keyboard.press("n")
     assert page.locator("dialog[open]").count() == 0

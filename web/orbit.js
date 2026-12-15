@@ -1441,7 +1441,7 @@
         syncEl.textContent = offline
           ? t('statusOffline')
           : state?.server_time
-            ? new Date(state.server_time).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : 'en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+            ? `${!options.standalone ? (lang === 'zh' ? '快照时间 ' : 'Snapshot ') : ''}${new Date(state.server_time).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : 'en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
             : t('statusConnecting');
 
         if (nodesLayer) {

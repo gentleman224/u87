@@ -381,3 +381,113 @@ label { display:block; font-size:13px; color:var(--ink-2); margin-top:9px }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { transition:none !important }
 }
+
+/* Home: fixed sight lines, independent of the free-orbit camera. */
+#orbitMount { height:clamp(440px,54vh,690px); container-type:size }
+#orbitMount canvas { cursor:default; touch-action:pan-y }
+#orbitMount .orbit-header { left:var(--gutter) }
+#orbitMount .orbit-sync { margin-left:0; font-family:var(--mono) }
+#skyTitle { font-size:15px; font-weight:550; letter-spacing:.06em }
+#skyCount { color:var(--ink-2); font-size:12px; margin-left:8px; white-space:pre }
+.sky-label { position:absolute; z-index:4; padding:3px 9px; display:flex; gap:9px; align-items:center; white-space:nowrap; transform:translateX(-50%); font-size:13px; color:var(--ink-1); border-radius:5px }
+.sky-label b { font-weight:550; font-size:16px }
+.sky-label span { color:var(--ink-2); font-size:12px }
+.sky-label[data-signal=running] span { color:white; font-weight:650 }
+#sky-hub { top:calc(23.5% - 80px); left:50% }
+#sky-executor,#sky-advisor { top:calc(65% + 45px) }
+#sky-executor { left:calc(50% - min(26.5cqw,57cqh)) }
+#sky-advisor { left:calc(50% + min(26.5cqw,57cqh)) }
+#orbitMount[data-offline] .sky-label { opacity:.65 }
+.handoff-row,.handoff,.station-name,.period,.station-foot { display:flex; align-items:center }
+.handoff-row { border-block:1px solid var(--line); min-height:54px; gap:30px; font-size:13px }
+.handoff-row>strong { white-space:nowrap; font-weight:550 }
+#handoffs { min-width:0; flex:1; max-height:145px; overflow:auto }
+.handoff { width:100%; gap:22px; min-height:46px; text-align:left; padding:0 6px; border-radius:0; font-size:13px }
+.handoff+.handoff { border-top:1px solid var(--line) }
+.handoff strong,.handoff small,.handoff span { white-space:nowrap }
+.handoff small { font:12px var(--mono); color:var(--ink-2) }
+.handoff-title,.quiet,.station-foot { color:var(--ink-3); font-size:12px }
+.handoff-title { text-overflow:ellipsis; overflow:hidden }
+#quotaGrid { padding-block:24px; border-bottom:1px solid var(--line) }
+#quotaGrid .quota-card { padding-inline:clamp(16px,2.6vw,40px); text-align:left }
+#quotaGrid .quota-card:first-child { padding-left:4px }
+#quotaGrid .quota-card:last-child { padding-right:4px }
+.station-name { width:100%; padding:0; height:auto; justify-content:space-between; margin-bottom:12px }
+.station-name strong { font:500 21px/1.3 var(--display); letter-spacing:-.02em }
+.station-name span { color:var(--ink-2); font-size:12px }
+.station-name [data-activity=running] { color:var(--ink-1); font-weight:bold }
+.period { min-height:34px; gap:12px; font-size:12px; color:var(--ink-2); white-space:nowrap }
+.period span { width:42px }
+.period b { width:62px; color:var(--ink-1); font:500 18px/1.2 var(--ui); text-align:right }
+.period i { flex:1; height:3px; background:linear-gradient(90deg,var(--ink-2) var(--left),var(--line) var(--left)); border-radius:2px }
+.period time { min-width:64px; text-align:right; font:11px var(--mono) }
+.station-foot { margin-top:12px; gap:6px; justify-content:space-between; font-size:11px }
+.station-foot button { font-size:11px; padding:0 3px; height:auto }
+.horizon-line { gap:20px }
+@media(max-width:1000px) {
+  .period { gap:6px }
+  .period i { display:none }
+  .period time { margin-left:auto }
+  .handoff { gap:10px }
+}
+@media(max-width:720px) {
+  #quotaGrid { grid-template-columns:1fr; gap:16px }
+  #quotaGrid .quota-card { padding:8px 4px; border-left:none }
+  .period i { display:block }
+  .sky-label { gap:4px; flex-direction:column }
+  #sky-hub { top:calc(23.5% - 95px) }
+  .handoff-row { gap:8px }
+  .handoff { flex-wrap:wrap }
+  .handoff-title { display:none }
+}
+
+.sky-label,.station-name,.handoff { border:0; background:none; box-shadow:none }
+.station-name strong { font-family:var(--ui); font-weight:550; font-size:19px }
+.period time { min-width:98px; font-size:11px }
+.period b { font-weight:500; font-variant-numeric:tabular-nums }
+.station-foot { color:var(--ink-2) }
+.sky-label:hover,.handoff:hover,.station-name:hover { background:var(--wash) }
+#orbitMount[data-focus=hub] #sky-hub,#orbitMount[data-focus=executor] #sky-executor,#orbitMount[data-focus=advisor] #sky-advisor { background:var(--lift) }
+#modelUsage { margin-block:16px 30px }
+.usage-tally { font:400 40px/1.25 var(--display); letter-spacing:-.03em; margin:18px 0 }
+.usage-tally small { font:13px var(--mono); color:var(--ink-2); letter-spacing:0 }
+.usage-scroll { overflow:auto }
+#modelUsage table { width:100%; border-collapse:collapse; white-space:nowrap; text-align:right }
+#modelUsage th,#modelUsage td { padding:14px 10px; border-bottom:1px solid var(--line); font:13px var(--mono) }
+#modelUsage th:first-child { text-align:left; padding-left:0 }
+#modelUsage thead th { color:var(--ink-2); font:12px var(--ui) }
+#modelUsage tbody th { font:500 14px var(--ui) }
+#modelUsage p { color:var(--ink-2); font-size:12px; margin-top:14px }
+.cache-meter { display:inline-block; min-width:75px; padding-block:4px; background:linear-gradient(90deg,var(--ink-2) var(--hit),var(--line) var(--hit)) bottom/100% 2px no-repeat }
+
+#quotaGrid { gap:16px; padding-block:18px; border-bottom:none }
+#quotaGrid .quota-card[data-focus-star],.stat-cards>div { padding:18px 22px; border:1px solid var(--line); border-radius:12px; background:var(--wash) }
+#quotaGrid .quota-card[data-working="1"] { box-shadow:inset 0 2px var(--tone) }
+#quotaGrid .quota-card:hover { background:var(--lift) }
+.station-columns { display:grid; grid-template-columns:54px 70px auto; color:var(--ink-3); font-size:11px; margin-bottom:4px }
+.station-columns span:last-child { text-align:right }
+.period b { font-size:21px; min-width:70px; text-align:left }
+.period i { height:6px; border-radius:6px; background:linear-gradient(90deg,var(--fill) var(--left),var(--line) var(--left)) }
+.period time { min-width:68px; font-size:12px }
+.period { min-height:36px }
+.handoff { flex-wrap:wrap; row-gap:4px; padding-block:6px }
+.stat-cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin:24px 0 }
+.stat-cards>div { min-height:96px; color:var(--ink-2); font-size:13px }
+.stat-cards b { display:block; font-size:clamp(21px,2.2vw,32px); color:var(--ink-1); font-weight:500; line-height:1.3; margin-top:4px; letter-spacing:-.035em }
+#modelUsage .cache-meter { min-width:80px; padding-bottom:10px; background-size:100% 6px }
+#usageCharts { grid-template-columns:minmax(0,5fr) minmax(0,7fr); align-items:start; gap:4vw }
+#usageCharts .bars-wrap { align-self:start }
+#usageCharts h3 { margin:0 0 16px }
+#usageCharts svg { height:215px }
+.legend-row i,.bar-key i { display:inline-block; width:8px; height:8px; margin-right:8px; border-radius:2px }
+.bar-key { display:flex; gap:22px; justify-content:center; font-size:13px; margin-top:12px }
+@media(max-width:1100px){.period {gap:6px}.period time {min-width:60px}.station-columns{grid-template-columns:48px 65px auto}}
+@media(max-width:760px){.stat-cards { grid-template-columns:1fr 1fr } #usageCharts{grid-template-columns:1fr}}
+#skyKey { position:absolute; bottom:20px; left:var(--gutter); font:12px/1.5 var(--ui); color:var(--ink-2); white-space:pre-wrap; pointer-events:none; z-index:5 }
+#donutWrap text { text-anchor:middle; font-family:var(--ui) }
+#donutWrap .sum { font-size:24px; font-weight:500 }
+.model-mark { display:inline-block; width:7px; height:7px; border-radius:2px; margin-right:10px }
+.model-mark[data-model-role=hub] { background:#8fa8ff }
+.model-mark[data-model-role=executor] { background:#5ed6b0 }
+.model-mark[data-model-role=advisor] { background:#f2a36b }
+#modelUsage tbody th small { margin-left:9px; color:var(--ink-3); font-size:11px }

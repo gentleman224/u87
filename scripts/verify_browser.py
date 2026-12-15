@@ -40,7 +40,7 @@ def _check_pwa_and_controls(page, base):
     assert page.locator("html").get_attribute("data-theme") == initial
     assert page.locator("#demoToggle, #tab-setup, #lanDialog, #lanBtn").count() == 0
     assert page.locator('[data-tab]').count() == 3
-    assert page.locator('[data-regime="stable"]').get_attribute("aria-pressed") == "true"
+    assert page.locator(".sky-label").count() == 3
     assert page.locator("#newTaskBtn, #newTaskDialog, #newTaskForm").count() == 0
     page.keyboard.press("n")
     assert page.locator("dialog[open]").count() == 0
@@ -77,7 +77,7 @@ def _check_antigravity(page, base):
     assert "运行中" in page.locator("#quotaGrid").inner_text()
     assert page.locator("#orbitMount .orbit-legend, #orbitMount .star-dot, #quotaGrid .role-orb").count() == 0
     assert page.locator("#orbitMount .orbit-nodes").count() == 0
-    page.click('[data-regime="syzygy"]')
+    assert page.locator("#quotaGrid .period").count() == 6
     exec_card = page.locator('#quotaGrid .quota-card[data-focus-star="executor"]')
     exec_card.hover()
     page.wait_for_selector('#orbitMount[data-focus="executor"]')
@@ -87,7 +87,7 @@ def _check_antigravity(page, base):
     page.mouse.move(0, 0)
     page.wait_for_selector('#orbitMount[data-focus=""]')
     assert page.locator('#quotaForm option:disabled').count() == 2
-    assert page.locator("#quotaGrid .ring-center").all_text_contents() == ["23%", "—", "0%"]
+    assert page.locator("#quotaGrid .period b").all_text_contents() == ["—", "23%", "—", "—", "0%", "—"]
     assert page.locator("[data-edit-quota]").count() == 1
     page.click('[data-set-lang="en"]')
     page.wait_for_selector("#agyStatus:has-text('Quotas synced')")
@@ -97,8 +97,8 @@ def _check_antigravity(page, base):
     page.click("#refreshBtn")
     page.wait_for_selector("#agyStatus:has-text('PATH')")
     assert "Unidentified model" in page.locator("#agyStatus").inner_text()
-    assert page.locator('[data-activity="unknown"]').count() == 2
-    assert page.locator("#quotaGrid .ring-center").all_text_contents() == ["—", "—", "—"]
+    assert page.locator('#quotaGrid [data-activity="unknown"]').count() == 3
+    assert page.locator("#quotaGrid .period b").all_text_contents() == ["—"] * 6
     page.click("#agyToggle")
     page.wait_for_selector('#agyToggle[aria-pressed="false"]')
     assert changes == [("POST", "1", {"enabled": enabled}) for enabled in (True, False)]

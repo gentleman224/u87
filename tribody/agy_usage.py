@@ -63,7 +63,7 @@ def _reset_time(value: Any) -> str | None:
 
 
 def parse_agy_usage(payload: Any, *, now: dt.datetime | None = None) -> dict[str, Any]:
-    """Keep the tighter of the short and weekly limits for each reported pool."""
+    """Keep both windows and route using the tighter remaining fraction."""
     invalid = {"status": "invalid_response", "quotas": {}}
     if not isinstance(payload, dict) or payload.get("status") != "SUCCESS":
         return invalid
@@ -77,6 +77,7 @@ def parse_agy_usage(payload: Any, *, now: dt.datetime | None = None) -> dict[str
     stamp = now_utc.isoformat(timespec="seconds").replace("+00:00", "Z") if now is not None else utc_now()
     quotas: dict[str, Any] = {}
     limits: dict[str, tuple[float, bool]] = {}
+    windows = {}
     had_expired = False
 
     for group in groups:
@@ -109,10 +110,7 @@ def parse_agy_usage(payload: Any, *, now: dt.datetime | None = None) -> dict[str
 
             # Compare before rounding and prefer 5h when both windows tie.
             limit = (float(frac), label == "7d")
-            if model in limits and limits[model] <= limit:
-                continue
-            limits[model] = limit
-            quotas[model] = {
+            row = {
                 "remaining_pct": round(float(frac) * 100.0, 1),
                 "window_label": label,
                 "resets_at": resets_at,
@@ -120,6 +118,16 @@ def parse_agy_usage(payload: Any, *, now: dt.datetime | None = None) -> dict[str
                 "source": "agy_usage",
                 "synced_at": stamp,
             }
+
+            current = windows.setdefault(model, {})
+            if label not in current or frac < current[label][0]:
+                current[label] = (frac, row)
+            if model not in limits or limit < limits[model]:
+                limits[model] = limit
+                quotas[model] = dict(row)
+
+    for model, items in windows.items():
+        quotas[model]["windows"] = [items[k][1] for k in ("5h", "7d") if k in items]
 
     if not quotas:
         if had_expired:

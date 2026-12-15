@@ -175,61 +175,79 @@
     $('popoverCalibrate').hidden = ro || !roleSelect.value;
     $('quotaForm').querySelector('button[type=submit]').disabled = $('popoverCalibrate').hidden;
 
-    $('quotaGrid').innerHTML = nodes.map(n => {
-      const col = starColor(n.color);
-      const activity = i18n.activityLabel(n);
+    const zh = lang === 'zh';
+    const list = state.orbit?.collaborations || [];
+    const names = Object.fromEntries(nodes.map(n=>[n.id,n.provider||n.name]));
+    const phases = {
+      queued:['待执行','Queued'],running:['执行中','Executing'],review:['待复核','Awaiting review'],
+      auditing:['复核中','Reviewing'],rework:['待返工','Rework'],arbitration:['待裁决','Arbitration'],
+      paused:['已暂停','Paused'],failed:['执行失败','Failed'],awaiting_confirmation:['待确认','Confirmation'],
+      dispatch:['已派发','Dispatched']
+    };
+    const phase = key=>phases[key]?.[zh?0:1] || key;
+    const tones = {hub:'#8FA8FF',executor:'#5ED6B0',advisor:'#F2A36B'};
+    const html = nodes.map(n => {
       const pool = i18n.quotaPool(n);
-      const windowLabel = i18n.quotaWindow(n);
-      const codex = n.source === 'codex_cli';
-      const codexLabel = n.allowed === false ? (lang === 'zh' ? '不可用' : 'Unavailable') :
-        n.allowed == null ? t('unknown') : windowLabel;
-      const quotaSource = codex ? 'Codex CLI · ' + codexLabel : pool ? `agy · ${pool}` : auto[n.id] ? 'agy' : windowLabel;
-      const synced = n.synced_at && (pool || codex) ? t('agyUpdated').replace('{time}', formatAgo(n.synced_at)) : '';
-      const burn = typeof n.burn_rate_pct_per_h === 'number' ? `−${n.burn_rate_pct_per_h.toFixed(1)}%/h` : '—';
-      const eta = typeof n.eta_minutes === 'number' ? (n.eta_minutes >= 60 ? `${(n.eta_minutes / 60).toFixed(1)}h` : `${n.eta_minutes}m`) : '—';
-      const resetTxt = formatCountdown(n.resets_at);
-      const pressure = n.pressure || 'unknown';
-      const showPressureTag = pressure === 'warning' || pressure === 'critical';
-      const pKey = { warning: 'pressureWarning', critical: 'pressureCritical' }[pressure] || 'pressureUnknown';
-
-      return `
-        <article class="quota-card" data-focus-star="${esc(n.id)}" data-pressure="${esc(pressure)}" style="--card-accent:${esc(col)}">
-          <div class="quota-head">
-            <div class="quota-name">
-              <strong>${esc(n.name)}</strong>
-              <small>${esc(n.provider || (lang === 'zh' ? n.role_zh : n.role_en))}</small>
-            </div>
-            ${showPressureTag ? `<span class="pressure-tag" data-pressure="${esc(pressure)}">${t(pKey)}</span>` : ''}
-          </div>
-          <div class="quota-ring-layout">
-            ${svgRing(n.remaining_pct, col, pressure)}
-            <div class="quota-details">
-              <div class="quota-stats">
-                ${codex ? [0, 1].map(i => {
-                  const win = n.windows?.[i];
-                  const name = win?.window_label || (i === 0 ? '5h' : '7d');
-                  const value = win ? win.remaining_pct + '%' : '—';
-                  return `<div><span>${esc(name)} ${lang === 'zh' ? '剩余' : 'left'}</span><b>${esc(value)}</b></div>`;
-                }).join('') : activity ? `
-                  <div><span>${t('agyActivity')}</span><b data-activity="${esc(n.activity)}">${activity}</b></div>
-                  <div><span>${t('agyWindow')}</span><b>${esc(windowLabel)}</b></div>
-                ` : `
-                  <div><span>${t('burnRate')}</span><b>${burn}</b></div>
-                  <div><span>${t('eta')}</span><b>${eta}</b></div>
-                `}
-                <div><span>${t('resetIn')}</span><b>${esc(resetTxt)}</b></div>
-                <div><span>${t('satellites')}</span><b>${i18n.sessionCount(n)}</b></div>
-              </div>
-            </div>
-          </div>
-          <div class="quota-foot">
-            <span>${esc(quotaSource)}</span>
-            ${auto[n.id] ? `<span>${esc(synced)}</span>` : ro ? '' : `<button type="button" class="ghost" data-edit-quota="${esc(n.id)}">${t('calibrateBtn')}</button>`}
-          </div>
-        </article>
-      `;
+      const activity = n.active ? 'running' : n.activity || 'unknown';
+      const status = i18n.activityLabel({activity});
+      const source = n.source==='codex_cli'?(activity==='unknown'?(zh?'Codex CLI · 会话未知':'Codex CLI · Activity unknown'):'Codex CLI'):pool?(n.id==='hub'?'Antigravity':pool):i18n.quotaWindow(n);
+      const windows = ['5h','7d'].map(key=>{
+        const win=n.windows?.find(w=>w.window_label===key) || (n.window===key?n:null);
+        const pct=win?.remaining_pct;
+        const known=Number.isFinite(pct);
+        const reset=known&&win.resets_at?formatCountdown(win.resets_at):'—';
+        const fill = pct < 20 ? '#f06464' : pct < 50 ? '#e4ac53' : tones[n.id];
+        return `<div class="period" style="--fill:${fill}"><span>${key==='5h'?(zh?'5 小时':'5h'):(zh?'7 天':'7d')}</span>
+          <b>${known?Number(pct.toFixed(1))+'%':'—'}</b>
+          <i style="--left:${known?Math.min(100,Math.max(0,pct)):0}%"></i>
+          <time>${esc(reset)}</time></div>`;
+      }).join('');
+      const sync = n.synced_at ? (zh?'同步于 ':'Synced ')+formatAgo(n.synced_at)+(zh?' 前':' ago') : '';
+      return `<article class="quota-card" data-working="${n.active?1:0}" style="--tone:${tones[n.id]}" data-focus-star="${esc(n.id)}">
+        <button class="station-name" type="button" data-station="${esc(n.id)}">
+          <strong>${esc(names[n.id])}</strong>
+          <span data-activity="${esc(activity)}">${esc(status)}</span>
+        </button>
+        <div class="station-columns"><span>${zh?'窗口':'Window'}</span><span>${zh?'剩余':'Remaining'}</span><span>${zh?'重置倒计时':'Resets in'}</span></div>
+        <div class="station-info">${windows}</div>
+        <div class="station-foot"><span>${esc(source)}</span><span>${esc(sync)}</span>
+        ${auto[n.id] || ro ? '' : `<button type="button" data-edit-quota="${esc(n.id)}">${t('calibrateBtn')}</button>`}</div>
+      </article>`;
     }).join('');
+    const grid=$('quotaGrid');
+    const focused=grid.contains(document.activeElement)?document.activeElement.dataset.station:null;
+    if(grid.dataset.render!==html){
+      grid.innerHTML=html;
+      grid.dataset.render=html;
+      if(focused) grid.querySelector('[data-station="'+focused+'"]')?.focus({preventScroll:true});
+    }
+    for(const n of nodes){
+      const pin=$('sky-'+n.id);
+      if(!pin) continue;
+      pin.querySelector('b').textContent=names[n.id];
+      pin.querySelector('span').textContent=i18n.activityLabel({activity:n.active?'running':n.activity||'unknown'});
+      pin.dataset.signal=n.active?'running':n.activity||'unknown';
+    }
+    const busy=nodes.filter(n=>n.active).length;
+    $('skyKey').textContent=zh?'外环  较低剩余额度     ──  派发    ┄┄  复核    ···  返工    R  回合':'Arc  Lower quota     ──  Dispatch    ┄┄  Review    ···  Rework    R  Round';
+    $('skyTitle').textContent=zh?'协作星图':'Collaboration';
+    $('skyCount').textContent=zh?busy+' 个模型运行中   /   '+list.length+' 项未结':busy+' running   /   '+list.length+' open';
+    const ledger=$('handoffs');
+    const links=list.map(row=>{
+      const past=(row.history||[]).map(h=>
+        '<small>R'+h.round+' '+esc(names[h.source])+' → '+esc(names[h.target])+
+        (h.kind==='changes_requested'?(zh?' 退回':' returned'):'')+'  ›</small>').join('');
+      const pair=[row.source,row.target].filter(Boolean).map(k=>esc(names[k]||k)).join('  →  ');
+      return `<button type="button" data-inspect-task="${esc(row.task_id)}" class="handoff">
+        <small>${esc(row.task_id)}</small>${past}<strong>${pair}</strong>
+        <span>${esc(phase(row.phase))}</span><small>${zh?'第 '+row.round+' 轮':'Round '+row.round}</small>
+        <span class="handoff-title">${esc(row.title)}</span></button>`;
+    }).join('');
+    const body=links || `<div class="quiet">${zh?'暂无未结协作':'No open handoffs'}</div>`;
+    if(ledger.dataset.render!==body){ ledger.innerHTML=body; ledger.dataset.render=body; }
+    $('handoffTitle').textContent=zh?'任务交接':'Handoffs';
   }
+
 
   function renderMenuBarPopover() {
     const nodes = state?.orbit?.nodes || [];
@@ -364,7 +382,9 @@
     }
 
     const statusLabel = s => ({
-      in_progress: t('statusInProgress'),
+      in_progress: i18n.getLang()==='zh'?'执行中':'Executing',
+      queued: i18n.getLang()==='zh'?'待执行':'Queued',
+      rework: i18n.getLang()==='zh'?'待返工':'Rework',
       review: t('statusReview'),
       done: t('statusDone'),
       blocked: t('statusBlocked'),
@@ -382,7 +402,7 @@
       const rInfo = roles[task.owner] || {};
       const color = starColor(rInfo.color);
       const pct = Math.max(0, Math.min(100, Number(task.progress) || 0));
-      const canMutate = !ro && !state.is_demo && task.status !== 'done';
+      const canMutate = !ro && !state.is_demo && !task.workflow && !['done','canceled'].includes(task.status);
 
       return `
         <article class="task-row" style="--task-color:${esc(color)}">
@@ -401,7 +421,7 @@
             <span>${esc(task.track)}</span>
             <span>${esc(stageLabel(task.stage))}</span>
             <span>${formatAgo(task.updated_at)}</span>
-            ${task.rework_count ? `<span>R${task.rework_count}</span>` : ''}
+            ${task.rework_count ? `<span>R${task.rework_count+1}</span>` : ''}
             ${task.receipt_verified === true ? '<span>SHA-256 ✓</span>' : ''}
           </div>
           ${task.notes ? `<p class="task-notes">${esc(task.notes)}</p>` : ''}
@@ -483,6 +503,10 @@
 
   function renderAll() {
     const readouts = '#quotaGrid .ring-center, #tasksList .badge';
+    const statusByPhase = {review:'review',auditing:'review',awaiting_confirmation:'review',
+      paused:'blocked',arbitration:'blocked',failed:'blocked',rework:'rework',running:'in_progress',
+      approved:'done',canceled:'canceled',queued:'queued'};
+    for(const task of state.tasks||[]) task.status=statusByPhase[task.workflow?.state]||task.status;
     const before = [...document.querySelectorAll(readouts)].map(el => el.textContent);
     renderStatusBar();
     renderRouting();
@@ -502,9 +526,49 @@
     if (strategyStudio) strategyStudio.update(state);
   }
 
+  function renderUsage(data) {
+    const zh = i18n.getLang() === 'zh';
+    const target = $('modelUsage');
+    const rows = data.models || [];
+    if (!rows.length) {
+      delete target.dataset.view;
+      target.textContent = data.is_demo ? '' : zh ? '暂无本机模型统计。缺失的计数不会从订阅额度推算。' : 'No local counters. Quotas are not token counts.';
+      return;
+    }
+    const fmt = n => Number.isFinite(n) ? n.toLocaleString('en-US') : '—';
+    const headings = zh ? ['模型','总计','输入','缓存读取','命中率','输出','推理','统计条数'] :
+      ['Model','Total','Input','Cache read','Hit rate','Output','Reasoning','Records'];
+    const body = [...rows].sort((a,b)=>b.total_tokens-a.total_tokens).map(r=>{
+      const hit = r.cache_hit_pct;
+      return `<tr><th scope="row"><i class="model-mark" data-model-role="${esc(r.role)}"></i>${esc(r.model)}<small>${esc(state?.config?.roles?.[r.role]?.provider || r.role)}</small></th>
+        <td>${fmt(r.total_tokens)}</td><td>${fmt(r.input_tokens)}</td><td>${fmt(r.cached_input_tokens)}</td>
+        <td><div class="cache-meter" style="--hit:${Number.isFinite(hit)?hit:0}%">${hit==null?'—':fmt(hit)+'%'}</div></td>
+        <td>${fmt(r.output_tokens)}</td><td>${fmt(r.reasoning_output_tokens)}</td>
+        <td title="${zh?'可比较缓存的记录 / 总记录':'Cache coverage / records'}">${r.coverage} / ${r.samples}</td></tr>`;
+    }).join('');
+    const total = field => rows.some(r=>r[field]!=null)?rows.reduce((s,r)=>s+(r[field]||0),0):null;
+    const comparable = total('comparable_input');
+    const stats = [
+      [zh?'总用量':'Total tokens',fmt(data.totals.total)],
+      [zh?'缓存命中率':'Cache hit rate',comparable?(total('cached_input_tokens')*100/comparable).toFixed(2)+'%':'—'],
+      [zh?'输出':'Output',fmt(total('output_tokens'))],
+      [zh?'其中推理':'Reasoning subset',fmt(total('reasoning_output_tokens'))]
+    ];
+    const content = `<div class="stat-cards">${stats.map(([key,value])=>`<div><span>${key}</span><b>${value}</b></div>`).join('')}</div>
+      <div class="usage-scroll"><table><thead><tr>${headings.map(h=>'<th>'+h+'</th>').join('')}</tr></thead>
+      <tbody>${body}</tbody></table></div>
+      <p>${zh?'本机可读记录，按本地自然日统计，含自动审核。缓存读取已计入输入，推理已计入输出。命中率按可比较记录的缓存读取量 ÷ 输入量加权。末列为可比较条数 / 总条数。— 表示未报告。':'Local calendar days, including automatic reviews. Input includes cache reads, output includes reasoning. Hit rate = cached input / input across comparable records. Last column: comparable / total. — means unreported.'}</p>`;
+    if(target.dataset.view!==content){target.innerHTML=content;target.dataset.view=content;}
+  }
+
+
+  let usageRequest = 0;
   async function loadTokens() {
+    const request = ++usageRequest;
     try {
       const data = await api(`/api/tokens?days=${tokenDays}`);
+      if (request !== usageRequest) return;
+      renderUsage(data);
       const hasData = (data.series || []).length > 0 && (data.totals?.total || 0) > 0;
       $('usageEmpty').hidden = hasData;
       $('usageCharts').hidden = !hasData;
@@ -518,9 +582,9 @@
         advisor: starColor(roles.advisor?.color || '#FFA45E'),
       };
       const names = {
-        hub: roles.hub?.name || 'Hub',
-        executor: roles.executor?.name || 'Executor',
-        advisor: roles.advisor?.name || 'Advisor',
+        hub: roles.hub?.provider || roles.hub?.name || 'Hub',
+        executor: roles.executor?.provider || roles.executor?.name || 'Executor',
+        advisor: roles.advisor?.provider || roles.advisor?.name || 'Advisor',
       };
 
       let angle = -Math.PI / 2;
@@ -547,7 +611,7 @@
           ${ids.map(id => `
             <div class="legend-row">
               <span><i style="background:${colors[id]}"></i>${esc(names[id])}</span>
-              <b>${compact(data.totals[id])} (${((data.shares[id] || 0) * 100).toFixed(1)}%)</b>
+              <b>${compact(data.totals[id])} (${data.shares[id]>0&&data.shares[id]<.001?"&lt;0.1":((data.shares[id] || 0) * 100).toFixed(1)}%)</b>
             </div>
           `).join('')}
         </div>
@@ -577,8 +641,14 @@
           <g class="grid">${grid}</g>
           ${bars}
         </svg>
+        <div class="bar-key">${ids.map(id=>`<span><i style="background:${colors[id]}"></i>${esc(names[id])}</span>`).join('')}</div>
       `;
-    } catch {}
+    } catch {
+      if (request !== usageRequest) return;
+      $('usageCharts').hidden = true;
+      $('modelUsage').textContent = i18n.getLang() === 'zh' ? '用量统计读取失败' : 'Usage data unavailable';
+      delete $('modelUsage').dataset.view;
+    }
   }
 
   function renderCmdResults() {
@@ -586,10 +656,6 @@
     const isAction = raw.startsWith('>');
     const needle = (isAction ? raw.slice(1) : raw).trim();
     const actions = [
-      ['> Perturb Three-Body Gravity (P)', () => orbitScene.perturb()],
-      ['> Regime: Chaotic Era (乱纪元)', () => orbitScene.setRegime('chaos')],
-      ['> Regime: Figure-8 Resonance (恒纪元)', () => orbitScene.setRegime('stable')],
-      ['> Regime: Syzygy Alignment (三星连珠)', () => orbitScene.setRegime('syzygy')],
       ['> Open Division Strategy Studio (2)', () => document.querySelector('[data-tab="strategy"]').click()],
       ['> Toggle Menu-Bar HUD (M)', () => toggleMenuBar()],
       ['> Switch Theme (T)', () => $('themeBtn').click()],
@@ -624,6 +690,13 @@
       if ($('statusPill')) $('statusPill').dataset.mode = 'offline';
       if ($('statusText')) $('statusText').textContent = t('statusOffline');
       orbitScene.offline();
+      document.querySelectorAll('.sky-label span, #quotaGrid [data-activity]').forEach(el => {
+        el.textContent = t('unknown');
+        if (el.dataset.activity) el.dataset.activity = 'unknown';
+      });
+      $('skyCount').textContent = t('statusOffline');
+      $('handoffTitle').textContent = t('statusOffline');
+      delete $('quotaGrid').dataset.render;
     } finally {
       if (!document.hidden) {
         pollTimer = setTimeout(refresh, state?.antigravity?.enabled ? 2000 : 5000);
@@ -746,7 +819,7 @@
       return;
     }
     const focusCard = e.target.closest('[data-focus-star]');
-    if (focusCard && !e.target.closest('button')) {
+    if (focusCard) {
       orbitScene.focusStar(focusCard.dataset.focusStar);
       return;
     }
@@ -821,7 +894,6 @@
     else if (key === '1') document.querySelector('[data-tab="overview"]').click();
     else if (key === '2') document.querySelector('[data-tab="strategy"]').click();
     else if (key === '3') document.querySelector('[data-tab="usage"]').click();
-    else if (key === 'p') orbitScene.perturb();
     else if (key === 'r') refresh();
     else if (key === 't') $('themeBtn').click();
     else if (key === '/') { e.preventDefault(); document.querySelector('[data-tab="overview"]').click(); $('taskSearch').focus(); }

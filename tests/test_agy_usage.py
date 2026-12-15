@@ -31,6 +31,7 @@ class AgyUsageTests(unittest.TestCase):
         self.assertEqual(result["status"], "ok")
         gemini, claude = (result["quotas"][key] for key in ("gemini", "claude"))
         self.assertEqual((gemini["window_label"], gemini["remaining_pct"]), ("7d", 31.7))
+        self.assertEqual([w["window_label"] for w in gemini["windows"]], ["5h", "7d"])
         self.assertEqual(gemini["resets_at"], "2030-02-03T02:00:00Z")
         self.assertEqual((claude["window_label"], claude["remaining_pct"]), ("5h", 0.0))
         self.assertEqual(claude["pool"], "claude_gpt")

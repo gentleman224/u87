@@ -136,6 +136,7 @@ def collect_local_sessions_metadata(
     enabled_override: bool | None = None,
     sessions_dir: Path | None = None,
     now_ts: float | None = None,
+    *, persist: bool = True,
 ) -> dict[str, Any]:
     """Opt-in metadata-only collector for standard local Codex session files.
 
@@ -161,7 +162,7 @@ def collect_local_sessions_metadata(
         base_dir = (Path(codex_home).expanduser() / "sessions") if codex_home else (Path.home() / ".codex" / "sessions")
 
     if not base_dir.exists() or not base_dir.is_dir():
-        return {"enabled": True, "scanned": True, "active_count": 0, "satellites": []}
+        return {"enabled": True, "scanned": False, "active_count": 0, "satellites": []}
 
     recent_mtimes: list[float] = []
     for p in base_dir.rglob("*.jsonl"):
@@ -178,7 +179,7 @@ def collect_local_sessions_metadata(
     satellites: list[dict[str, Any]] = []
 
     # Mark stale collector-owned satellites idle first
-    for existing in store.get_sessions():
+    for existing in store.get_sessions() if persist else ():
         sid = str(existing.get("session_id", ""))
         if sid.startswith("COL-EXE-") and existing.get("status") == "running":
             store.upsert_session(sid, role="executor", label=str(existing.get("label", "")), status="idle")
@@ -187,7 +188,8 @@ def collect_local_sessions_metadata(
         age_min = max(0, int((now - mtime) // 60))
         sid = f"COL-EXE-{idx:02d}"
         label = f"活跃执行会话 #{idx}（{age_min}m 前活跃）"
-        store.upsert_session(sid, role="executor", label=label, status="running")
+        if persist:
+            store.upsert_session(sid, role="executor", label=label, status="recent")
         satellites.append({"session_id": sid, "role": "executor", "label": label, "age_minutes": age_min})
 
     return {

@@ -148,6 +148,8 @@ def usage_snapshot(
         if not is_quota_reading_fresh(row, now=now_utc):
             continue
         normalized_row = dict(row)
+        if isinstance(row.get("windows"), list):
+            normalized_row["windows"] = [w for w in row["windows"] if is_quota_reading_fresh(w, now=now_utc)]
         normalized_row["pool"] = pool
         normalized_row["source"] = "agy_usage"
         result[role] = normalized_row

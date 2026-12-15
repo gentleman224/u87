@@ -235,8 +235,8 @@
       resolved: '已拍板',
       tasksHeading: '任务调度与互审队列',
       filterAll: '全部',
-      filterRunning: '运行中',
-      filterReview: '待互审',
+      filterRunning: '执行中',
+      filterReview: '复核',
       filterDone: '已完成',
       filterPlaceholder: '筛选任务（按 / 聚焦）…',
       tasksEmpty: '暂无匹配任务。',
@@ -385,6 +385,7 @@
 
   function activityLabel(node) {
     if (!node?.activity) return '';
+    if (node.activity === 'recent') return getLang() === 'zh' ? '近期活跃' : 'Recent';
     return t(node.activity === 'running' ? 'statusInProgress' : node.activity === 'idle' ? 'agyIdle' : 'unknown');
   }
 

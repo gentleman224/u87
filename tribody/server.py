@@ -6,6 +6,7 @@ import json
 import mimetypes
 import socket
 import threading
+import time
 import urllib.parse
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,6 +19,7 @@ from .config import deep_merge, _configure_console_utf8, load_config, repo_root,
 from .codex_quota import CodexMonitor
 from .demo import build_demo_snapshot, build_demo_tokens
 from .orbit import project_orbit
+from .token_usage import TokenMonitor
 from .routing import evaluate_routing, reserve_advisor_gate
 from .store import TriBodyStore, utc_now
 from .scheduler import Scheduler
@@ -86,6 +88,10 @@ class TriBodyApp:
         self.codex_monitor = CodexMonitor(data_dir)
         self.scheduler = Scheduler(self.store, self.monitor)
         self._settings_lock = threading.Lock()
+        self._activity_lock = threading.Lock()
+        self._next_activity = 0.0
+        self._codex_sample = {}
+        self.token_monitor = TokenMonitor()
 
     def configure(self, *, patch: dict | None = None, demo: bool | None = None) -> dict:
         with self._settings_lock:
@@ -119,7 +125,15 @@ class TriBodyApp:
             snap = build_demo_snapshot(config, lang=lang)
         else:
             self.inbox.poll()
-            collect_local_sessions_metadata(self.store)
+            # Directory timestamps indicate recent activity, never a confirmed worker.
+            codex_activity = "unknown"
+            if config.get("collectors", {}).get("codex_sessions", {}).get("enabled"):
+                with self._activity_lock:
+                    if time.monotonic() >= self._next_activity:
+                        self._codex_sample = collect_local_sessions_metadata(self.store, persist=False)
+                        self._next_activity = time.monotonic() + 15
+                    if self._codex_sample.get("scanned"):
+                        codex_activity = "recent" if self._codex_sample["active_count"] else "idle"
             quotas, agy = self.store.quota_snapshot(config)
             auto_sessions = self.monitor.sessions(agy) if not self.demo_mode else []
             if self.demo_mode and agy["enabled"]:
@@ -134,7 +148,9 @@ class TriBodyApp:
                 "routing": routing,
                 "tasks": self.store.get_tasks(),
                 "decisions": self.store.get_decisions(),
-                "sessions": self.store.get_sessions() + auto_sessions,
+                "codex_activity": codex_activity,
+                "sessions": [s for s in self.store.get_sessions()
+                             if not str(s.get("session_id")).startswith("COL-EXE-")] + auto_sessions,
                 "antigravity": agy,
                 "dispatches": self.store.get_dispatches(limit=24),
                 "gates": list(reversed(gates[-20:])),
@@ -161,12 +177,15 @@ class TriBodyApp:
             "orbit_urls": orbit_urls,
         }
 
-    def tokens(self, days: int = 7, force_demo: bool | None = None) -> dict[str, Any]:
+    def tokens(self, days: int = 7, force_demo: bool | None = None, *, local=False) -> dict[str, Any]:
         days = max(1, min(90, int(days)))
         use_demo = self.demo_mode if force_demo is None else force_demo
         if use_demo:
             return build_demo_tokens(days)
-        return self.store.get_tokens(days)
+        manual = self.store.get_tokens(days)
+        if local and self.store.get_config().get("collectors", {}).get("token_usage", {}).get("enabled"):
+            return self.token_monitor.report(days, manual)
+        return manual
 
 
 def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
@@ -266,7 +285,7 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                 return
             if path == "/api/tokens":
                 days = int(qs.get("days", ["7"])[0] or 7)
-                self._send_json(app.tokens(days=days, force_demo=force_demo))
+                self._send_json(app.tokens(days=days, force_demo=force_demo, local=self._local_settings()))
                 return
             if path in ("/api/strategy", "/api/reviews"):
                 if app.demo_mode or force_demo or not self._local_settings():

@@ -100,6 +100,11 @@
       <div id="orbitMount" class="sky"></div>
 
       <div class="notebook">
+        <div class="handoff-row">
+          <strong id="handoffTitle"></strong>
+          <div id="handoffs"></div>
+        </div>
+        <section id="quotaGrid" class="quota-grid" aria-label="Quotas"></section>
         <div class="horizon-line">
           <div id="routingBanner" class="routing-banner">
             <span id="routingTier" class="routing-badge"></span>
@@ -111,9 +116,6 @@
             <button id="agyToggle" type="button" class="ghost" aria-describedby="agyStatus" hidden></button>
           </div>
         </div>
-
-        <!-- The three bodies' telemetry, one column per star -->
-        <section id="quotaGrid" class="quota-grid" aria-label="Quotas"></section>
 
         <div class="cockpit-grid">
           <div class="cockpit-main">
@@ -174,6 +176,7 @@
             <button type="button" data-days="30" aria-pressed="false" data-i18n="days30">30d</button>
           </div>
         </div>
+        <section id="modelUsage"></section>
         <div id="usageEmpty" class="empty-note" hidden data-i18n="usageEmpty"></div>
         <div id="usageCharts" class="charts-grid">
           <div class="donut-wrap" id="donutWrap"></div>
@@ -245,7 +248,6 @@
       <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>Tabs</dd></div>
       <div><dt><kbd data-i18n="btnCmd">Ctrl+K</kbd></dt><dd>Command palette</dd></div>
       <div><dt><kbd>M</kbd></dt><dd>Menu-bar HUD</dd></div>
-      <div><dt><kbd>P</kbd></dt><dd>Perturb gravity</dd></div>
       <div><dt><kbd>R</kbd></dt><dd>Refresh</dd></div>
       <div><dt><kbd>T</kbd></dt><dd>Theme</dd></div>
       <div><dt><kbd>/</kbd></dt><dd>Filter tasks</dd></div>

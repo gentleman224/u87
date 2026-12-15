@@ -225,6 +225,22 @@
       const hintEl = $('.orbit-hint');
       if (options.standalone && hintEl) setTimeout(() => { hintEl.dataset.dismissed = '1'; }, 6500);
       const stage = $('.orbit-stage');
+      if (!options.standalone) {
+        $('.orbit-toolbar').hidden = true;
+        eraPill.innerHTML = '<strong id="skyTitle"></strong><span id="skyCount"></span>';
+        const key = document.createElement('div');
+        key.id = 'skyKey';
+        stage.append(key);
+        for (const id of BODY_IDS) {
+          const pin = document.createElement('button');
+          pin.type = 'button';
+          pin.id = 'sky-' + id;
+          pin.className = 'sky-label';
+          pin.innerHTML = '<b></b><span></span>';
+          pin.onclick = () => choose(id);
+          stage.append(pin);
+        }
+      }
 
       const reducedMotionQuery = matchMedia('(prefers-reduced-motion: reduce)');
       let reducedMotion = reducedMotionQuery.matches;
@@ -266,6 +282,7 @@
         { key: 'hub->executor', src: 'hub', tgt: 'executor', lift: 0.32, offset: 0.00 },
         { key: 'executor->hub', src: 'executor', tgt: 'hub', lift: -0.28, offset: 0.34 },
         { key: 'hub->advisor', src: 'hub', tgt: 'advisor', lift: 0.36, offset: 0.58 },
+        { key: 'advisor->executor', src: 'advisor', tgt: 'executor', lift: -0.28, offset: 0.64 },
         { key: 'advisor->hub', src: 'advisor', tgt: 'hub', lift: -0.24, offset: 0.16 },
         { key: 'executor->advisor', src: 'executor', tgt: 'advisor', lift: 0.28, offset: 0.74 },
       ];
@@ -1170,6 +1187,107 @@
         eraMetric.textContent = `· ${m.minDistance.toFixed(2)} AU · λ ${m.chaosIndex.toFixed(2)}`;
       }
 
+      // Fixed sky chart. The free orbit remains available in the standalone view.
+      const handoffs = new Map();
+      function drawChart(w, h) {
+        const cx = w / 2, cy = h * .50;
+        const spread = Math.min(w * .265, h * .57);
+        const points = { hub:[cx,h*.235], executor:[cx-spread,h*.65], advisor:[cx+spread,h*.65] };
+        ctx.save();
+        // Restrained instrument ticks and a broken azimuth circle.
+        const radius = h * .395;
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(202,219,246,.085)';
+        ctx.beginPath();
+        ctx.arc(cx,cy,radius,0,Math.PI*2);
+        ctx.stroke();
+        for(let i=0;i<120;i++){
+          const a=i*Math.PI/60, x=Math.cos(a), y=Math.sin(a);
+          const len=i%10===0?10:i%5===0?5:2;
+          ctx.strokeStyle=i%10===0?'#c3d3ee4d':'#c3d3ee26';
+          ctx.beginPath(); ctx.moveTo(cx+x*(radius+4),cy+y*(radius+4));
+          ctx.lineTo(cx+x*(radius+4+len),cy+y*(radius+4+len)); ctx.stroke();
+        }
+        const links = state?.links || [];
+        for(const [u,v] of [['hub','executor'],['hub','advisor'],['executor','advisor']]){
+          const rows=links.filter(l=>(l.persistent||l.active)&&((l.source===u&&l.target===v)||(l.source===v&&l.target===u)));
+          const key=u+v, previous=handoffs.get(key);
+          const signature=rows.map(l=>[l.task_id,l.source,l.kind,l.round].join('/')).sort().join('|');
+          if(!previous || previous.signature!==signature) handoffs.set(key,{signature,since:clock});
+          const age=clock-handoffs.get(key).since;
+          const l=rows.find(r=>r.active)||rows.find(r=>!r.previous)||rows[0];
+          const [ax,ay]=points[l?.source||u], [bx,by]=points[l?.target||v];
+          const dx=bx-ax, dy=by-ay, len=Math.hypot(dx,dy);
+          ctx.save(); ctx.translate(ax,ay); ctx.rotate(Math.atan2(dy,dx));
+          ctx.lineWidth=l ? 1+Math.min(3,(l.round||1)-1)*.35 : .8;
+          ctx.strokeStyle=offline?'#8994a33a':l?(l.active?'#ecf4ffd6':'#adbacb80'):
+            'rgba(190,210,235,'+(.19+(reducedMotion?0:.42*Math.max(0,1-age/1000)))+')';
+          if(l?.previous&&!offline) ctx.strokeStyle='rgba(214,224,242,.4)';
+          ctx.setLineDash(!l||l.previous?[]:!l.active?[2,8]:l.kind==='rework'?[2,4]:['review','auditing'].includes(l.kind)?[8,6]:[]);
+          ctx.beginPath(); ctx.moveTo(36,0); ctx.lineTo(len-36,0); ctx.stroke();
+          ctx.setLineDash([]);
+          if(l?.persistent){
+            ctx.save();
+            ctx.translate(len/2,-11);
+            if(dx<0) ctx.rotate(Math.PI);
+            ctx.font='11px monospace';ctx.textAlign='center';ctx.fillStyle='#a8b2c0';
+            const rounds=[...new Set(rows.filter(r=>r.round).map(r=>r.round))].sort((a,b)=>a-b);
+            ctx.fillText(rounds.map(n=>'R'+n).join(' · '),0,0);ctx.restore();
+          }
+          for(const dir of [1,-1]){
+            const match=rows.filter(r=>r.source===(dir===1?l.source:l.target));
+            if(!match.length) continue;
+            ctx.globalAlpha=match.every(r=>r.previous) ? .55 : 1;
+            const x=dir===1?len-46:46;
+            ctx.beginPath(); ctx.moveTo(x-7*dir,-4); ctx.lineTo(x,0); ctx.lineTo(x-7*dir,4); ctx.stroke();
+            if(!offline&&!reducedMotion&&age<1450&&rows.some(r=>r.active&&r.source===(dir===1?l.source:l.target))){
+              const pos=36+(len-72)*age/1450;
+              ctx.fillStyle='#fff';ctx.shadowBlur=10;ctx.shadowColor='#fff';
+              ctx.beginPath();ctx.arc(dir===1?pos:len-pos,0,2.5,0,Math.PI*2);ctx.fill();
+              ctx.shadowBlur=0;
+            }
+          }
+          ctx.restore();
+        }
+        projectedStars=BODY_IDS.map(id=>{
+          const [x,y]=points[id], n=state?.nodes?.find(n=>n.id===id);
+          const busy=!offline&&n?.active, unknown=offline||(!busy&&!['idle','recent'].includes(n?.activity));
+          const selected=activeFocusId()===id;
+          ctx.save();ctx.translate(x,y);
+          const color=unknown?'#a0a9b8':models[id].color;
+          const wave=busy&&!reducedMotion?Math.sin(clock*Math.PI/1200):0;
+          const r=busy?14+wave*1.5:10;
+          const halo=ctx.createRadialGradient(0,0,0,0,0,r*10);
+          halo.addColorStop(0,color);halo.addColorStop(.18,color+'66');halo.addColorStop(.49,color+'18');halo.addColorStop(1,color+'00');
+          ctx.globalAlpha=unknown ? .18 : busy || selected ? .98 : .48;ctx.fillStyle=halo;
+          ctx.fillRect(-r*10,-r*10,r*20,r*20);
+          ctx.globalAlpha=1;
+          ctx.strokeStyle=selected?'#fff':n?.activity==='recent'?'#d4e0ef99':'#d4e0ef4d';ctx.lineWidth=1;
+          if(unknown) ctx.setLineDash([3,5]);
+          ctx.beginPath();ctx.arc(0,0,31,0,Math.PI*2);ctx.stroke();
+          if(!unknown){
+            if(typeof n.remaining_pct==='number'){
+              ctx.strokeStyle='#eff5ffbb';ctx.lineWidth=1.6;ctx.beginPath();
+              ctx.arc(0,0,31,-Math.PI/2,Math.PI*(n.remaining_pct/50-.5));ctx.stroke();
+            }
+            const core=ctx.createRadialGradient(-r*.2,-r*.25,0,0,0,r);
+            core.addColorStop(0,'white');core.addColorStop(.4,busy?'#ffffff':models[id].core);
+            core.addColorStop(1,color);ctx.fillStyle=core;
+            ctx.beginPath();ctx.arc(0,0,r,0,2*Math.PI);ctx.fill();
+            if(busy){ctx.strokeStyle=color;ctx.globalAlpha=.45+.2*wave;ctx.beginPath();ctx.arc(0,0,41+wave*4,0,Math.PI*2);ctx.stroke();}
+          }else{
+            ctx.strokeStyle='#abb5c6';ctx.beginPath();ctx.arc(0,0,10,0,2*Math.PI);ctx.stroke();
+          }
+          ctx.restore();
+          return {id,x,y,r:34,coreR:r,z:0,nodeData:n};
+        });
+        ctx.restore();
+        syncFocusAttr();
+        root.dataset.activePulses=offline?'':projectedStars.filter(p=>p.nodeData?.active).map(p=>p.id).join(',');
+      }
+
+
+
       function draw() {
         const w = canvas.clientWidth;
         const h = canvas.clientHeight;
@@ -1188,6 +1306,10 @@
 
         updateCamera(w, h);
         drawStarfield(w, h);
+        if (!options.standalone) {
+          drawChart(w, h);
+          return;
+        }
         drawEquipotentialsAndWaves(w, h);
         drawGravityGeometry(w, h);
         drawOrbitalTrails(w, h);
@@ -1417,6 +1539,7 @@
 
       // Interactive pointer orbit, direct star clicking, and Shift+Click gravitational perturbation
       stage.onpointerdown = e => {
+        if (!options.standalone && e.target !== canvas) return;
         if (e.button !== 0 || e.target.closest('.orbit-tools') || e.target.closest('.orbit-regime-group') || e.target.closest('.orbit-nodes button') || e.target.closest('.orbit-expand')) return;
         lastUserInteract = performance.now();
         if (hintEl) hintEl.dataset.dismissed = '1';
@@ -1502,6 +1625,7 @@
       stage.onpointercancel = endDrag;
 
       stage.addEventListener('wheel', e => {
+        if (!options.standalone) return;
         e.preventDefault();
         lastUserInteract = performance.now();
         targetZoom = Math.max(0.62, Math.min(2.3, targetZoom * Math.exp(-e.deltaY * 0.0018)));
@@ -1587,7 +1711,7 @@
           if (options.standalone && !reducedMotion && !drag && Math.abs(velocity) < 0.00002 && idleMs > 8000) {
             yaw += simDt * 0.0175;
           }
-          if (physics) physics.step(simDt * (options.standalone ? .82 : .56), { reducedMotion });
+          if (physics && options.standalone) physics.step(simDt * .82, { reducedMotion });
           dirty = true;
         }
 
@@ -1637,6 +1761,7 @@
         update(orbitState) {
           if (!orbitState) return;
           state = orbitState;
+          root.removeAttribute("data-offline");
           offline = false;
           for (const node of orbitState.nodes || []) {
             if (models[node.id]) {
@@ -1684,6 +1809,7 @@
         },
         offline() {
           offline = true;
+          root.dataset.offline = "true";
           renderLabels();
         },
       };

@@ -35,19 +35,17 @@
       </a>
 
       <div class="signal-group">
-        <button type="button" id="statusPill" class="status-pill" data-mode="live">
+        <div role="status" id="statusPill" class="status-pill" data-mode="live">
           <i class="status-dot"></i>
           <span id="statusText" data-i18n="statusConnecting">Connecting…</span>
-        </button>
-        <button type="button" id="demoToggle" class="demo-toggle" aria-pressed="false" data-i18n="btnDemoOff">Demo</button>
-        <span id="readOnlyPill" class="routing-badge" hidden data-i18n="readOnlyBadge">Read-Only LAN</span>
+        </div>
+        <span id="readOnlyPill" class="routing-badge" hidden data-i18n="readOnlyBadge">Read only</span>
       </div>
 
       <nav class="tabs" aria-label="Views">
         <button type="button" data-tab="overview" aria-pressed="true" data-i18n="tabOverview">Cockpit</button>
         <button type="button" data-tab="strategy" aria-pressed="false" data-i18n="tabStrategy">Strategy</button>
         <button type="button" data-tab="usage" aria-pressed="false" data-i18n="tabUsage">Usage</button>
-        <button type="button" data-tab="setup" aria-pressed="false" data-i18n="tabSetup">Setup &amp; Rules</button>
       </nav>
 
       <div class="top-actions">
@@ -77,10 +75,6 @@
         <button type="button" id="cmdBtn" class="kbd-btn" data-i18n="btnCmd" title="Command palette">Ctrl+K</button>
 
         <span class="icon-cluster">
-          <button type="button" id="lanBtn" class="icon-btn" title="iPad / LAN">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4.5" y="2.5" width="11" height="15" rx="2.2"/><path d="M8.6 14.6h2.8"/></svg>
-            <span class="sr-label" data-i18n="btnLan">iPad / LAN</span>
-          </button>
           <button type="button" id="refreshBtn" class="icon-btn" title="Refresh (R)">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.6 8.2A6 6 0 1 0 16 11"/><path d="M16.2 3.6v4.8h-4.8"/></svg>
             <span class="sr-label" data-i18n="btnRefresh">Refresh</span>
@@ -189,33 +183,6 @@
       </div>
     </section>
 
-    <!-- SETUP & RULES -->
-    <section id="tab-setup" class="notebook page" hidden>
-      <div class="panel">
-        <div class="panel-head">
-          <h2 data-i18n="setupHeading">Interview-First Agent Onboarding</h2>
-          <button type="button" id="copyPromptBtn" class="primary" data-i18n="copyPrompt">Copy Starter Prompt</button>
-        </div>
-        <p class="empty-note" data-i18n="setupLead"></p>
-        <textarea id="starterPromptBox" class="prompt-box" readonly></textarea>
-      </div>
-
-      <div class="panel">
-        <div class="panel-head">
-          <h2 data-i18n="rolesHeading">Customize Your Three Bodies</h2>
-          <button type="button" id="saveRolesBtn" class="primary" data-i18n="saveRoles">Save Role Config</button>
-        </div>
-        <p class="empty-note" data-i18n="rolesLead"></p>
-        <form id="rolesForm" class="roles-form-grid"></form>
-      </div>
-
-      <div class="panel">
-        <div class="panel-head">
-          <h2 data-i18n="pwaHeading">Install as Zero-Permission Web App</h2>
-        </div>
-        <p class="empty-note" data-i18n="pwaLead"></p>
-      </div>
-    </section>
   </main>
 
   <!-- New Task -->
@@ -299,15 +266,6 @@
     </form>
   </dialog>
 
-  <!-- iPad & LAN Supervision -->
-  <dialog id="lanDialog">
-    <h2 data-i18n="lanModalTitle">iPad &amp; LAN Supervision</h2>
-    <p class="empty-note" data-i18n="lanModalDesc"></p>
-    <div id="lanBody"></div>
-    <div class="dialog-actions">
-      <button type="button" class="ghost" data-close-modal data-i18n="btnClose">Close</button>
-    </div>
-  </dialog>
 
   <!-- Task Detail -->
   <dialog id="taskDetailDialog">
@@ -332,13 +290,12 @@
   <dialog id="helpDialog">
     <h2 data-i18n="shortcutsTitle">Keyboard Shortcuts</h2>
     <dl class="shortcut-list">
-      <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></dt><dd>Tabs</dd></div>
+      <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>Tabs</dd></div>
       <div><dt><kbd data-i18n="btnCmd">Ctrl+K</kbd></dt><dd>Command palette</dd></div>
       <div><dt><kbd>M</kbd></dt><dd>Menu-bar HUD</dd></div>
       <div><dt><kbd>N</kbd></dt><dd>New task</dd></div>
       <div><dt><kbd>P</kbd></dt><dd>Perturb gravity</dd></div>
       <div><dt><kbd>R</kbd></dt><dd>Refresh</dd></div>
-      <div><dt><kbd>D</kbd></dt><dd>Demo mode</dd></div>
       <div><dt><kbd>T</kbd></dt><dd>Theme</dd></div>
       <div><dt><kbd>/</kbd></dt><dd>Filter tasks</dd></div>
     </dl>

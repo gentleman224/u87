@@ -197,17 +197,17 @@ STRATEGY_PRESETS: dict[str, dict[str, Any]] = {
     "quota_conservation": {
         "title_zh": "省额护航 · 稳态节能",
         "title_en": "Quota Conservation",
-        "desc_zh": "高额度保护阈值，严格压缩上下文与稀缺顾问调用次数，延长可用时间。",
-        "desc_en": "Strict threshold guardrails and tighter advisor gate cap to maximize multi-day runway.",
+        "desc_zh": "Gemini 负责规划、视觉与仲裁，Codex 负责工程和测试，双方互审。Claude 仅按需确认。",
+        "desc_en": "Gemini plans, designs and arbitrates. Codex builds and tests. They review each other, with Claude on request.",
         "policy": {
             "schema_version": 1,
             "preset": "quota_conservation",
             "division_matrix": {
                 "architecture_planning": {"primary": "hub", "reviewer": "executor"},
-                "visual_aesthetic_design": {"primary": "hub", "reviewer": "advisor"},
+                "visual_aesthetic_design": {"primary": "hub", "reviewer": "executor"},
                 "multi_file_engineering": {"primary": "executor", "reviewer": "hub"},
                 "test_and_verification": {"primary": "executor", "reviewer": "hub"},
-                "rework_arbitration": {"primary": "advisor", "reviewer": "hub"},
+                "rework_arbitration": {"primary": "hub", "reviewer": "executor"},
             },
             "mutual_review": {
                 "require_receipt_hash": True,

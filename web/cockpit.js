@@ -38,7 +38,7 @@
     document.documentElement.dataset.theme = savedTheme;
   }
 
-  const orbitScene = window.TriBodyOrbit.mount($('orbitMount'), { standalone: false });
+  const orbitScene = window.TriBodyOrbit.mount($('orbitMount'), { standalone: false, regime: 'stable' });
   const strategyStudio = window.TriBodyStrategy
     ? window.TriBodyStrategy.mount($('strategyMount'), {
         onSaved: () => refresh(),
@@ -121,7 +121,6 @@
     document.querySelectorAll('[data-set-lang]').forEach(b => {
       b.setAttribute('aria-pressed', String(b.dataset.setLang === lang));
     });
-    if ($('starterPromptBox')) $('starterPromptBox').value = t('starterPrompt');
     if (strategyStudio) strategyStudio.rerender();
     if (state) renderAll();
   }
@@ -471,45 +470,16 @@
       : `<li class="empty-note">${t('gatesEmpty')}</li>`;
   }
 
-  function renderRoleCustomizer() {
-    const roles = state?.config?.roles || {};
-    const form = $('rolesForm');
-    if (!form) return;
-    if (form.dataset.bound === '1' && document.activeElement?.closest('#rolesForm')) return;
-    form.innerHTML = ['hub', 'executor', 'advisor'].map(id => {
-      const r = roles[id] || {};
-      return `
-        <div class="role-edit-card">
-          <div class="quota-name">
-            <span class="role-orb" style="background:${esc(starColor(r.color))}"></span>
-            <strong>${id.toUpperCase()}</strong>
-          </div>
-          <label>${t('fieldName')}<input name="${id}_name" value="${esc(r.name || id)}"></label>
-          <label>${t('fieldProvider')}<input name="${id}_provider" value="${esc(r.provider || '')}"></label>
-        </div>
-      `;
-    }).join('');
-    form.dataset.bound = '1';
-  }
-
   function renderStatusBar() {
     const pill = $('statusPill');
-    const demoBtn = $('demoToggle');
     const isDemo = !!state?.is_demo;
     const ro = !!state?.read_only_client;
     if (pill) {
       pill.dataset.mode = isDemo ? 'demo' : 'live';
-      pill.setAttribute('aria-pressed', String(!isDemo));
-      pill.disabled = ro || !isDemo;
     }
-    if ($('statusText')) $('statusText').textContent = t('statusLive');
+    if ($('statusText')) $('statusText').textContent = t(isDemo ? 'statusDemo' : 'statusLive');
     if ($('readOnlyPill')) $('readOnlyPill').hidden = !ro;
     if ($('newTaskBtn')) $('newTaskBtn').hidden = ro;
-    if (demoBtn) {
-      demoBtn.disabled = ro;
-      demoBtn.setAttribute('aria-pressed', String(isDemo));
-      demoBtn.textContent = isDemo ? t('btnDemoOn') : t('btnDemoOff');
-    }
   }
 
   function renderAll() {
@@ -529,7 +499,6 @@
       });
     }
     renderFeeds();
-    renderRoleCustomizer();
     orbitScene.update(state?.orbit);
     if (strategyStudio) strategyStudio.update(state);
   }
@@ -613,40 +582,6 @@
     } catch {}
   }
 
-  async function openLanModal() {
-    $('lanBody').innerHTML = `<p class="empty-note">${t('statusConnecting')}</p>`;
-    $('lanDialog').showModal();
-    try {
-      const info = await api('/api/remote-info');
-      if (!info.lan_enabled) {
-        $('lanBody').innerHTML = `
-          <p class="lan-note">${t('lanLocalOnly')}</p>
-          <code class="code-snippet">bash scripts/start.sh --lan --read-only-lan</code>
-          <p class="empty-note">${t('lanFirewall')}</p>
-          <code class="code-snippet">scripts\\start.cmd -Lan -ReadOnlyLan -Open</code>
-        `;
-        return;
-      }
-      const rows = [
-        ...info.urls.map(u => ({ label: 'Cockpit', url: u })),
-        ...info.orbit_urls.map(u => ({ label: '3D Orbit', url: u })),
-      ];
-      $('lanBody').innerHTML = `
-        <p class="lan-note">${t('lanActiveNote')}</p>
-        <p class="empty-note">${t('lanFirewall')}</p>
-        ${rows.map(r => `
-          <div class="lan-url-row">
-            <span><strong>${r.label}</strong> · ${esc(r.url)}</span>
-            <button type="button" data-copy-text="${esc(r.url)}">${t('lanCopy')}</button>
-          </div>
-        `).join('')}
-        <p class="empty-note">${info.read_only_lan ? t('lanReadOnlyOn') : t('lanReadOnlyOff')}</p>
-      `;
-    } catch (e) {
-      $('lanBody').innerHTML = `<p class="empty-note">${esc(e.message)}</p>`;
-    }
-  }
-
   function renderCmdResults() {
     const raw = $('cmdQuery').value.trim().toLowerCase();
     const isAction = raw.startsWith('>');
@@ -658,11 +593,9 @@
       ['> Regime: Syzygy Alignment (三星连珠)', () => orbitScene.setRegime('syzygy')],
       ['> Open Division Strategy Studio (2)', () => document.querySelector('[data-tab="strategy"]').click()],
       ['> Toggle Menu-Bar HUD (M)', () => toggleMenuBar()],
-      ['> Toggle Demo / Live Mode (D)', () => $('demoToggle').click()],
       ['> Switch Theme (T)', () => $('themeBtn').click()],
       ['> 中文 / English', () => i18n.setLang(i18n.getLang() === 'zh' ? 'en' : 'zh')],
       ['> Refresh (R)', () => $('refreshBtn').click()],
-      ['> Open iPad / LAN Supervision', () => openLanModal()],
       ['> Open Fullscreen 3D Observatory', () => window.open('/orbit', '_blank')],
       ...($('popoverCalibrate').hidden ? [] : [['> Calibrate Role Quota', () => $('quotaDialog').showModal()]]),
       ['> New Task (N)', () => $('newTaskDialog').showModal()],
@@ -732,10 +665,9 @@
   document.addEventListener('click', e => {
     if (!$('menuBarPopover').hidden && !e.target.closest('.menubar-wrap')) toggleMenuBar(false);
   });
-  $('popoverRefresh').onclick = () => { refresh(); showToast(t('statusLive')); };
+  $('popoverRefresh').onclick = () => { refresh(); showToast(t(state?.is_demo ? 'statusDemo' : 'statusLive')); };
   $('popoverCalibrate').onclick = () => { toggleMenuBar(false); $('quotaDialog').showModal(); };
 
-  $('lanBtn').onclick = openLanModal;
   $('cmdBtn').onclick = () => { $('cmdQuery').value = ''; renderCmdResults(); $('cmdDialog').showModal(); $('cmdQuery').focus(); };
   $('cmdQuery').oninput = renderCmdResults;
   $('cmdResults').onclick = e => {
@@ -771,22 +703,12 @@
       toggle.disabled = false;
     }
   };
-  $('statusPill').onclick = () => {
-    if (state?.is_demo) $('demoToggle').click();
-  };
-  $('demoToggle').onclick = async () => {
-    try {
-      await api('/api/demo/toggle', { method: 'POST', body: JSON.stringify({ enabled: !state?.is_demo }) });
-      await refresh();
-    } catch (e) { showToast(e.message); }
-  };
-
   document.querySelectorAll('[data-tab]').forEach(btn => {
     btn.onclick = () => {
       activeTab = btn.dataset.tab;
       window.scrollTo(0, 0);
       document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === activeTab)));
-      ['overview', 'strategy', 'usage', 'setup'].forEach(name => { $(`tab-${name}`).hidden = name !== activeTab; });
+      ['overview', 'strategy', 'usage'].forEach(name => { $(`tab-${name}`).hidden = name !== activeTab; });
       if (activeTab === 'usage') loadTokens();
       if (activeTab === 'strategy' && strategyStudio && state) strategyStudio.update(state);
     };
@@ -830,11 +752,6 @@
       orbitScene.focusStar(focusCard.dataset.focusStar);
       return;
     }
-    const copyBtn = e.target.closest('[data-copy-text]');
-    if (copyBtn) {
-      try { await navigator.clipboard.writeText(copyBtn.dataset.copyText); showToast(t('copied')); } catch {}
-      return;
-    }
     const inspectBtn = e.target.closest('[data-inspect-task]');
     if (inspectBtn) {
       toggleMenuBar(false);
@@ -874,7 +791,7 @@
   $('newTaskForm').onsubmit = async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    if (state?.is_demo) await api('/api/demo/toggle', { method: 'POST', body: JSON.stringify({ enabled: false }) });
+    if (state?.is_demo) return showToast(t('statusDemo'));
     await api('/api/tasks', { method: 'POST', body: JSON.stringify(Object.fromEntries(fd.entries())) });
     e.target.reset();
     $('newTaskDialog').close();
@@ -893,28 +810,9 @@
       resets_at: resetLocal ? new Date(String(resetLocal)).toISOString() : null,
       source: 'manual',
     };
-    if (state?.is_demo) await api('/api/demo/toggle', { method: 'POST', body: JSON.stringify({ enabled: false }) });
+    if (state?.is_demo) return showToast(t('statusDemo'));
     await api('/api/quotas', { method: 'POST', body: JSON.stringify(payload) });
     $('quotaDialog').close();
-    await refresh();
-  };
-
-  $('copyPromptBtn').onclick = async () => {
-    try {
-      await navigator.clipboard.writeText($('starterPromptBox').value);
-      $('copyPromptBtn').textContent = t('copied');
-      setTimeout(() => { $('copyPromptBtn').textContent = t('copyPrompt'); }, 1800);
-    } catch {}
-  };
-
-  $('saveRolesBtn').onclick = async () => {
-    const fd = new FormData($('rolesForm'));
-    const roles = {};
-    for (const id of ['hub', 'executor', 'advisor']) {
-      roles[id] = { name: String(fd.get(`${id}_name`) || id).trim(), provider: String(fd.get(`${id}_provider`) || '').trim() };
-    }
-    await api('/api/config', { method: 'POST', body: JSON.stringify({ roles }) });
-    showToast(t('saved'));
     await refresh();
   };
 
@@ -936,11 +834,9 @@
     else if (key === '1') document.querySelector('[data-tab="overview"]').click();
     else if (key === '2') document.querySelector('[data-tab="strategy"]').click();
     else if (key === '3') document.querySelector('[data-tab="usage"]').click();
-    else if (key === '4') document.querySelector('[data-tab="setup"]').click();
     else if (key === 'p') orbitScene.perturb();
     else if (key === 'r') refresh();
     else if (key === 't') $('themeBtn').click();
-    else if (key === 'd' && !$('demoToggle').disabled) $('demoToggle').click();
     else if (key === 'n' && !$('newTaskBtn').hidden) $('newTaskBtn').click();
     else if (key === '/') { e.preventDefault(); document.querySelector('[data-tab="overview"]').click(); $('taskSearch').focus(); }
     else if (e.key === '?') $('helpDialog').showModal();

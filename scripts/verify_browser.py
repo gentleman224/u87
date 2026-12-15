@@ -38,13 +38,13 @@ def _check_pwa_and_controls(page, base):
     assert page.locator("html").get_attribute("data-theme") != initial
     page.keyboard.press("t")
     assert page.locator("html").get_attribute("data-theme") == initial
-    page.click("#demoToggle")
-    page.wait_for_function("document.querySelector('#statusPill').dataset.mode === 'live'")
-    assert page.locator("#demoToggle").get_attribute("aria-pressed") == "false"
-    assert page.request.get(base + "/api/state").json()["is_demo"] is False
-    page.click("#demoToggle")
-    page.wait_for_function("document.querySelector('#statusPill').dataset.mode === 'demo'")
+    assert page.locator("#demoToggle, #tab-setup, #lanDialog, #lanBtn").count() == 0
+    assert page.locator('[data-tab]').count() == 3
+    assert page.locator('[data-regime="stable"]').get_attribute("aria-pressed") == "true"
+    page.keyboard.press("d")
+    page.keyboard.press("4")
     assert page.request.get(base + "/api/state").json()["is_demo"] is True
+    assert page.locator("#tab-overview").is_visible()
 
 
 def _check_antigravity(page, base):
@@ -167,7 +167,7 @@ def main() -> int:
                         assert non_blank, "3D orbit canvas rendered blank"
                         checks["desktop_cockpit_and_3d_canvas"] = True
                         _check_pwa_and_controls(page, base)
-                        checks["pwa_theme_and_live_controls"] = True
+                        checks["pwa_theme_and_local_navigation"] = True
                         assert not page.locator("#agySync").is_visible()
                         ag_page = ctx.new_page()
                         ag_page.on("pageerror", lambda e: errors.append(f"antigravity pageerror: {e}"))
@@ -214,12 +214,6 @@ def main() -> int:
                             platform_ctx.close()
                         checks["windows_and_mac_shortcut_labels"] = True
 
-                        page.click("#lanBtn")
-                        page.wait_for_timeout(200)
-                        assert page.locator("#lanDialog").is_visible()
-                        page.keyboard.press("Escape")
-                        checks["lan_supervision_modal"] = True
-
                         page.click('[data-set-lang="en"]')
                         page.wait_for_timeout(250)
                         assert "Night Observatory" in page.locator(".wordmark").inner_text()
@@ -233,17 +227,19 @@ def main() -> int:
 
                         page.click('[data-tab="strategy"]')
                         assert page.locator(".threshold-item input[type=range]").count() == 5
-                        assert not page.locator(".contract-preview").is_visible()
-                        page.click(".contract-disclosure summary")
+                        assert page.locator(".contract-preview, #copyStrategyJsonBtn").count() == 0
+                        page.click('[data-preset="quota_conservation"]')
+                        for primary in page.locator("[data-matrix-primary]").all():
+                            key = primary.get_attribute("data-matrix-primary")
+                            reviewer = page.locator(f'[data-matrix-reviewer="{key}"]')
+                            assert {primary.input_value(), reviewer.input_value()} == {"hub", "executor"}
                         page.locator("[data-review-key]").press("Home")
                         with page.expect_response(lambda response: "/api/state?" in response.url) as refresh:
                             page.click("#refreshBtn")
                         refresh.value.finished()
                         page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
-                        assert page.locator(".contract-preview").is_visible()
-                        draft = json.loads(page.locator(".contract-preview").input_value())
-                        assert draft["mutual_review"]["rework_stop_limit"] == 1
-                        assert draft["preset"] == "custom"
+                        assert page.locator("[data-review-key]").input_value() == "1"
+                        assert page.locator("[data-preset][aria-pressed=true]").count() == 0
                         checks["strategy_draft_controls"] = True
 
                         # 2. Standalone /orbit & /widget pages

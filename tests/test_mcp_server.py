@@ -843,8 +843,14 @@ class TestMCPToolsAndSafetyGuards(unittest.TestCase):
         self.assertEqual(cancel_ok["task"]["workflow"]["state"], "canceled")
 
     def test_advisor_5h_gate_cap_blocks_exhausted_requests(self) -> None:
-        # quota_conservation sets advisor_5h_gate_limit = 1
-        _call_tool(self.server, "3bp_update_strategy", {"preset": "quota_conservation"})
+        result, err = _call_tool(self.server, "3bp_update_strategy", {"preset": "quota_conservation"})
+        self.assertFalse(err)
+        for row in result["strategy"]["division_matrix"].values():
+            self.assertEqual(set(row.values()), {"hub", "executor"})
+        # Explicitly request Claude for this test of the one-review limit.
+        _call_tool(self.server, "3bp_update_strategy", {
+            "division_matrix": {"visual_aesthetic_design": {"primary": "hub", "reviewer": "advisor"}},
+        })
         snap, _ = snapshot_hash(self.workspace)
 
         for idx in (1, 2):

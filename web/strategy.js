@@ -65,15 +65,15 @@
     quota_conservation: {
       title_zh: '省额护航 · 稳态节能',
       title_en: 'Quota Conservation',
-      desc_zh: '高额度保护阈值，严格压缩上下文与稀缺顾问调用次数，延长可用时间。',
-      desc_en: 'Strict threshold guardrails and tighter advisor gate cap to maximize multi-day runway.',
+      desc_zh: 'Gemini 负责规划、视觉与仲裁，Codex 负责工程和测试，双方互审。Claude 仅按需确认。',
+      desc_en: 'Gemini plans, designs and arbitrates. Codex builds and tests. They review each other, with Claude on request.',
       weights: { hub: 4.2, executor: 3.4, advisor: 2.0 },
       matrix: {
-        architecture_planning: { primary: 'hub', reviewer: 'hub' },
-        visual_aesthetic_design: { primary: 'hub', reviewer: 'advisor' },
+        architecture_planning: { primary: 'hub', reviewer: 'executor' },
+        visual_aesthetic_design: { primary: 'hub', reviewer: 'executor' },
         multi_file_engineering: { primary: 'executor', reviewer: 'hub' },
         test_and_verification: { primary: 'executor', reviewer: 'hub' },
-        rework_arbitration: { primary: 'advisor', reviewer: 'hub' },
+        rework_arbitration: { primary: 'hub', reviewer: 'executor' },
       },
       thresholds: { hub_thin_threshold_pct: 40, executor_recovery_threshold_pct: 30, advisor_breaker_threshold_pct: 40, advisor_5h_gate_limit: 1 },
     },
@@ -133,7 +133,6 @@
                 <p class="empty-note">${t('strategyLead')}</p>
               </div>
               <div class="strategy-actions">
-                <button type="button" id="copyStrategyJsonBtn">${t('strategyCopyJson')}</button>
                 <button type="button" id="saveStrategyBtn" class="primary" ${ro ? 'disabled' : ''}>${t('strategySave')}</button>
               </div>
             </div>
@@ -262,14 +261,6 @@
             </section>
           </div>
 
-          <details class="contract-disclosure">
-            <summary>
-              <span>${t('strategyContractTitle')}</span>
-              <small>POST /api/strategy</small>
-            </summary>
-            <p class="empty-note">${t('strategyContractDesc')}</p>
-            <textarea class="contract-preview" id="strategyContractPreview" readonly>${esc(JSON.stringify(policy, null, 2))}</textarea>
-          </details>
         `;
 
         container.querySelectorAll('input[type=range]').forEach(input => {
@@ -284,11 +275,9 @@
         bind();
       }
 
-      function updatePreview() {
+      function markCustom() {
         policy.preset = 'custom';
         container.querySelector('[data-preset][aria-pressed=true]')?.setAttribute('aria-pressed', 'false');
-        const el = container.querySelector('#strategyContractPreview');
-        if (el) el.value = JSON.stringify(policy, null, 2);
       }
 
       function bind() {
@@ -308,7 +297,7 @@
             policy.division_matrix[sel.dataset.matrixPrimary].primary = sel.value;
             sel.dataset.role = sel.value;
             policy.preset = 'custom';
-            updatePreview();
+            markCustom();
           };
         });
 
@@ -317,7 +306,7 @@
             policy.division_matrix[sel.dataset.matrixReviewer].reviewer = sel.value;
             sel.dataset.role = sel.value;
             policy.preset = 'custom';
-            updatePreview();
+            markCustom();
           };
         });
 
@@ -331,7 +320,7 @@
               const out = item.querySelector('output');
               if (out) out.textContent = key === 'advisor_5h_gate_limit' ? `${inp.value} / 5h` : `${inp.value}%`;
             }
-            updatePreview();
+            markCustom();
           };
         });
 
@@ -343,19 +332,9 @@
             const out = container.querySelector('#outRework');
             if (out) out.textContent = inp.value;
             container.querySelector('#reworkLimit').textContent = inp.value;
-            updatePreview();
+            markCustom();
           };
         });
-
-        const copyBtn = container.querySelector('#copyStrategyJsonBtn');
-        if (copyBtn) {
-          copyBtn.onclick = async () => {
-            try {
-              await navigator.clipboard.writeText(JSON.stringify(policy, null, 2));
-              onToast?.(t('copied'));
-            } catch {}
-          };
-        }
 
         const saveBtn = container.querySelector('#saveStrategyBtn');
         if (saveBtn) {
@@ -376,7 +355,7 @@
 
       return {
         update(state) {
-          // Telemetry refreshes must not replace focused controls or close the contract.
+          // Telemetry refreshes must not replace focused controls or discard edits.
           const isFirst = !currentState;
           const changed = isFirst || currentState.read_only_client !== state.read_only_client
             || JSON.stringify(currentState.config?.roles) !== JSON.stringify(state.config?.roles);

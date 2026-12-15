@@ -321,7 +321,8 @@
         // Scale orbits to fill ~65% of sky height, leaving vast breathing room around the edges
         // Keep the projected system and its labels clear of the standalone telemetry rail.
         fieldWidth = options.standalone && innerWidth > 760 && innerHeight > 520 ? w - 250 : w;
-        baseScale = Math.min(fieldWidth / 4.25, h / 3.9) * 9.0;
+        const wide = !options.standalone && physics?.getRegime() === 'stable';
+        baseScale = Math.min(fieldWidth / 4.25, h / (wide ? 2.45 : 3.9)) * 9.0;
         // Ease back after close passes. Compute the fit before applying manual zoom.
         let fit = 1;
         for (const id of BODY_IDS) {
@@ -609,7 +610,7 @@
           const pair = pairs[i];
           if (pair.tension <= 0.015) continue;
           const focusMult = !focus || focus === pair.a || focus === pair.b ? 1.0 : 0.35;
-          const alpha = Math.min(0.28, pair.tension * 0.28) * focusMult;
+          const alpha = Math.min(0.28, pair.tension * 0.28) * focusMult * (options.standalone || focus ? 1 : .26);
           if (alpha <= 0.008) continue;
           const pA = project(getBodyPos(pair.a), w, h);
           const pB = project(getBodyPos(pair.b), w, h);
@@ -652,7 +653,8 @@
         for (let bIdx = 0; bIdx < BODY_IDS.length; bIdx++) {
           const id = BODY_IDS[bIdx];
           const b = physics.bodies[id];
-          const count = b.trailCount;
+          // Limit the visible path in screen space, independent of sampling speed.
+          const count = options.standalone ? b.trailCount : Math.min(230, b.trailCount);
           if (count < 3) continue;
 
           const m = models[id];
@@ -669,10 +671,29 @@
             projSpd[i] = b.trailSpd[ringIdx];
           }
 
+          let first = 0;
+          if (!options.standalone) {
+            const stable = physics.getRegime() === 'stable';
+            const budget = Math.min(fieldWidth * .34, h * (stable ? .91 : .62));
+            let used = 0;
+            for (let i = count - 1; i > 0; i--) {
+              const dx = projX[i] - projX[i - 1], dy = projY[i] - projY[i - 1];
+              const distance = Math.hypot(dx, dy);
+              // A tight turn consumes more of the budget than a smooth sweep.
+              let bend = 0;
+              if (i + 1 < count) {
+                const ax = projX[i + 1] - projX[i], ay = projY[i + 1] - projY[i];
+                bend = Math.abs(Math.atan2(dx * ay - dy * ax, dx * ax + dy * ay));
+              }
+              used += distance + bend * h * (stable ? .04 : .13);
+              if (used > budget) { first = i; break; }
+            }
+          }
+          const span = count - 1 - first;
           // Pass 1: 10 batched contiguous polyline bands (0.3px -> 1.6px, smooth alpha ramp)
           for (let band = 0; band < BANDS; band++) {
-            const i0 = Math.floor((band / BANDS) * (count - 1));
-            const i1 = Math.floor(((band + 1) / BANDS) * (count - 1));
+            const i0 = first + Math.floor((band / BANDS) * span);
+            const i1 = first + Math.floor(((band + 1) / BANDS) * span);
             if (i1 <= i0) continue;
 
             const frac = (band + 0.65) / BANDS;
@@ -694,12 +715,12 @@
           }
 
           // Pass 2: Clamped speed-modulated slingshot flare (alpha <= 0.55, width <= 2.4px)
-          const flareStart = Math.floor(count * 0.32);
+          const flareStart = first + Math.floor((count - first) * 0.32);
           let runStart = -1;
           let runMaxSpd = 0;
           const flushFlare = endIdx => {
             if (runStart < 0 || endIdx <= runStart) return;
-            const ageFrac = (endIdx / count);
+            const ageFrac = ((endIdx - first) / (count - first));
             const spdNorm = Math.min(1, Math.max(0, (runMaxSpd - 1.05) / 1.05));
             const flareAlpha = Math.min(0.52, spdNorm * ageFrac * 0.48 * focusMult);
             const flareWidth = Math.min(2.35, 1.15 + spdNorm * 1.15);
@@ -1563,10 +1584,10 @@
           clock += Math.min(rawDt, 100);
           // Very slow observatory azimuth auto-drift (~1 rev / 6 min); resumes 8s after user interaction
           const idleMs = now - lastUserInteract;
-          if (!reducedMotion && !drag && Math.abs(velocity) < 0.00002 && idleMs > 8000) {
+          if (options.standalone && !reducedMotion && !drag && Math.abs(velocity) < 0.00002 && idleMs > 8000) {
             yaw += simDt * 0.0175;
           }
-          if (physics) physics.step(simDt * 0.82, { reducedMotion });
+          if (physics) physics.step(simDt * (options.standalone ? .82 : .56), { reducedMotion });
           dirty = true;
         }
 

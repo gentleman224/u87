@@ -40,9 +40,9 @@ b,strong { font-weight:600 }
 small,time,.empty-note,.count-note { font-size:12px; color:var(--ink-3) }
 code,time,output,.quota-stats b,.readout-stats dd,.task-meta,.feed-meta,.star-pct,.kbd-btn,.orbit-sync,.orbit-era-metric,.popover-task-pct { font:12px/1.5 var(--mono); font-variant-numeric:tabular-nums }
 .sr-label,.orbit-tools button span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; white-space:nowrap }
-:is(.topbar-inner,.top-actions,.brand-group,.wordmark,.signal-group,.status-pill,.tabs,.lang-switch,.icon-cluster,.menubar-mini-dots,.orbit-toolbar,.orbit-tools,.orbit-regime-group,.orbit-era-pill,.horizon-line,.routing-banner,.agy-sync,.quota-head,.quota-name,.quota-ring-layout,.quota-foot,.panel-head,.filter-row,.chip-group,.task-top,.task-title-wrap,.task-meta,.task-actions,.feed-meta,.decision-options,.dialog-actions,.menubar-popover-head,.menubar-popover-foot,.strategy-actions,.preset-head,.review-rule-row,.lan-url-row,.orbit-actions,.legend-row) { display:flex; align-items:center; gap:10px }
+:is(.topbar-inner,.top-actions,.brand-group,.wordmark,.signal-group,.status-pill,.tabs,.lang-switch,.icon-cluster,.menubar-mini-dots,.orbit-toolbar,.orbit-tools,.orbit-regime-group,.orbit-era-pill,.horizon-line,.routing-banner,.agy-sync,.quota-head,.quota-name,.quota-ring-layout,.quota-foot,.panel-head,.filter-row,.chip-group,.task-top,.task-title-wrap,.task-meta,.task-actions,.feed-meta,.decision-options,.dialog-actions,.menubar-popover-head,.menubar-popover-foot,.strategy-actions,.preset-head,.review-rule-row,.orbit-actions,.legend-row) { display:flex; align-items:center; gap:10px }
 :is(.horizon-line,.quota-head,.quota-foot,.panel-head,.task-top,.menubar-popover-head,.menubar-popover-foot,.review-rule-row,.legend-row) { justify-content:space-between }
-:is(.task-top,.task-actions,.task-meta,.feed-meta,.filter-row,.decision-options,.menubar-popover-foot,.strategy-actions,.lan-url-row,.orbit-actions,.panel-head,.quota-head) { flex-wrap:wrap }
+:is(.task-top,.task-actions,.task-meta,.feed-meta,.filter-row,.decision-options,.menubar-popover-foot,.strategy-actions,.orbit-actions,.panel-head,.quota-head) { flex-wrap:wrap }
 :is(.tabs,.lang-switch,.chip-group,.orbit-regime-group,.orbit-tools,.signal-group,.icon-cluster) { gap:2px }
 :is(.topbar,.chip-group,.orbit-toolbar,.quota-foot,.task-actions,.orbit-card) button:not(.primary),.ghost { border-color:transparent; padding:5px 9px }
 :is(.topbar,.orbit-toolbar) button { white-space:nowrap }
@@ -58,7 +58,7 @@ body[data-scrolled="1"] .topbar { background:color-mix(in srgb,var(--bg) 90%,tra
 .tabs button { padding-inline:14px }
 .top-actions { margin-left:auto; gap:7px }
 .signal-group,.orbit-regime-group,.chip-group { padding:2px; border-radius:9px; background:var(--wash) }
-.status-pill { padding:0 8px; gap:6px; font-size:12px; white-space:nowrap }
+.status-pill { padding:5px 8px; gap:6px; font-size:12px; white-space:nowrap }
 .status-dot,.task-dot,.star-dot,.era-dot,.menubar-mini-dot i { display:inline-block; width:6px; height:6px; border-radius:50%; background:currentColor; flex:none }
 .status-pill[data-mode=offline],.badge[data-status=blocked] { color:var(--signal) }
 .icon-btn { display:grid; place-items:center; width:32px; height:32px }
@@ -138,7 +138,7 @@ body[data-scrolled="1"] .topbar { background:color-mix(in srgb,var(--bg) 90%,tra
 .routing-badge,.badge,.pressure-tag { font-size:11px; border-radius:4px; background:var(--lift); padding:3px 7px; white-space:nowrap }
 .agy-sync { font-size:12px; color:var(--ink-3) }
 .agy-sync button { border-color:var(--line); font-size:12px }
-.quota-grid,.roles-form-grid,.popover-rings,.side-quotas { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) }
+.quota-grid,.popover-rings,.side-quotas { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) }
 .quota-grid { padding-block:22px; border-bottom:1px solid var(--line) }
 #orbitMount[data-focus=hub] ~ * [data-focus-star=hub],
 #orbitMount[data-focus=executor] ~ * [data-focus-star=executor],
@@ -204,7 +204,6 @@ body[data-scrolled="1"] .topbar { background:color-mix(in srgb,var(--bg) 90%,tra
 .strategy-thresholds { grid-column:1 / -1 }
 .threshold-item output { white-space:nowrap }
 .threshold-item label { align-items:baseline }
-.contract-disclosure summary small { margin-left:10px }
 .matrix-table { width:100%; border-collapse:collapse; font-size:13px; table-layout:fixed }
 .matrix-table th,.matrix-table td { text-align:left; padding:10px 6px; font-weight:400 }
 .matrix-table th { color:var(--ink-3); font-size:12px }
@@ -229,11 +228,6 @@ input[type=range] {
 }
 input[type=range]::-webkit-slider-thumb { appearance:none; width:13px; height:13px; border-radius:50%; background:var(--slider-accent); box-shadow:0 0 0 2px var(--bg) }
 input[type=range]::-moz-range-thumb { border:0; width:13px; height:13px; border-radius:50%; background:var(--slider-accent) }
-.contract-disclosure { border-top:1px solid var(--line); padding-top:20px }
-.contract-disclosure summary { color:var(--ink-2); font-size:13px }
-.contract-preview,.prompt-box,.code-snippet { display:block; background:var(--wash); margin-top:16px; padding:16px; width:100%; font:13px/1.65 var(--mono); border-radius:8px }
-.contract-preview,.prompt-box { min-height:280px; resize:vertical }
-.roles-form-grid { gap:24px; margin-top:18px }
 .charts-grid { grid-template-columns:1fr 2fr; row-gap:30px }
 .charts-grid svg { max-width:100%; display:block; margin:auto }
 .charts-grid text { fill:var(--ink-2); font:11px var(--mono) }
@@ -254,8 +248,6 @@ label { display:block; font-size:13px; color:var(--ink-2); margin-top:9px }
 .dialog-actions { justify-content:flex-end; margin-top:20px }
 .cmd-results { overflow:auto; max-height:52dvh }
 .cmd-results button { width:100%; display:block; text-align:left; border:none }
-.lan-note,.lan-url-row { margin:16px 0 }
-.lan-url-row input { flex:1 }
 .toast { position:fixed; z-index:60; bottom:26px; left:50%; transform:translateX(-50%); background:var(--ink-1); color:var(--bg); padding:10px 18px; border-radius:10px; width:max-content; max-width:90vw }
 .menubar-popover { position:absolute; top:52px; right:24px; width:min(400px,95vw); max-height:calc(100dvh - 70px); overflow:auto }
 .widget-card { max-width:480px; margin:auto; padding:clamp(12px,5vw,24px) }
@@ -322,7 +314,7 @@ label { display:block; font-size:13px; color:var(--ink-2); margin-top:9px }
   :root { --gutter:16px }
   .topbar-inner { gap:6px; padding:0 12px }
   .brand-group { gap:4px }
-  .status-pill,.topbar .demo-toggle,.topbar .primary,.topbar .kbd-btn { padding-inline:6px; font-size:11px }
+  .status-pill,.topbar .primary,.topbar .kbd-btn { padding-inline:6px; font-size:11px }
   .topbar .primary { padding-block:8px }
   .cockpit[data-scrolled="1"] .topbar { backdrop-filter:none; background:var(--bg) }
   .cockpit .tabs { position:fixed; inset:auto 0 0; background:var(--bg); overflow-x:auto; border-top:1px solid var(--line); padding:7px 8px calc(7px + env(safe-area-inset-bottom)) }
@@ -362,7 +354,6 @@ label { display:block; font-size:13px; color:var(--ink-2); margin-top:9px }
   .quota-foot { margin-top:10px }
   .horizon-line { gap:8px }
   .routing-banner { align-items:flex-start }
-  .roles-form-grid { grid-template-columns:1fr }
   .preset-card { padding:12px }
   .preset-grid { gap:8px }
   .matrix-table :is(td,th) { padding:8px 2px; font-size:12px }

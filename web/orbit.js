@@ -1192,89 +1192,190 @@
       // Home uses a choreographed figure eight. Standalone retains the physics simulation.
       const scene = options.standalone ? null : window.ThreeSunScene(ctx);
 
-      // One arc per pair. Opposite directions take turns on the same path.
-      const channels = [
-        [1,0,'#72e5ec',-1,0],
-        [0,2,'#e0b3ff',-1,780],
-        [1,2,'#ffd18c',1,390]
-      ];
-      function drawChannel(channel, positions, links, focus) {
-        const [i,j,tint,side,offset]=channel;
-        const u=BODY_IDS[i], v=BODY_IDS[j];
-        const sending=(from,to)=>links.some(l=>l.active && !l.previous &&
-          l.source===from && l.target===to);
-        const forward=sending(u,v), reverse=sending(v,u);
-        const active=forward || reverse;
-        const color=offline ? '#929bab' : tint;
+      // Stable pair geometry. Packet identity and colour come from the sender.
+      const pairs = [[1,0,-1],[0,2,-1],[1,2,1]];
+      const relay = [[1,2],[2,0],[0,1]];
+      let pending=[], visibleLinks=new Map(), pulse=null, previewStart=null;
+      const launch=180, flight=1140, afterglow=460;
+      const visibleMs=launch+flight+afterglow;
+      const leg=visibleMs+420, demoLeg=2400;
+      let resumeAt=0, interruptAt=Infinity;
+
+      function updateTransfers(snapshot) {
+        const next=new Map();
+        for (const l of snapshot.links || []) {
+          if (!l.active || l.previous) continue;
+          const from=BODY_IDS.indexOf(l.source), to=BODY_IDS.indexOf(l.target);
+          if (from<0 || to<0 || from===to) continue;
+          const key=JSON.stringify([l.task_id,l.round,l.kind,from,to]);
+          next.set(key,[from,to]);
+        }
+        // Polling an unchanged state must not replay a message. Coalesce bursts by direction.
+        const routes=[...next.values()];
+        pending=pending.filter(([a,b])=>routes.some(([i,j])=>a===i && b===j));
+        for (const [key,[a,b]] of next) {
+          if (visibleLinks.has(key)) continue;
+          if (!pending.some(([i,j])=>a===i && b===j)) pending.push([a,b]);
+          if (previewStart!==null && !snapshot.is_demo) {
+            const index=Math.floor((clock-previewStart)/demoLeg);
+            interruptAt=Math.min(interruptAt,previewStart+index*demoLeg+leg);
+          }
+        }
+        visibleLinks=next;
+      }
+
+      function relayLabel() {
+        const cn=i18n.getLang()==='zh', playing=previewStart!==null;
+        const text=playing ? (cn?'停止演示':'Stop preview') : (cn?'演示接力':'Play relay');
+        if (previewButton.textContent===text) return;
+        previewButton.textContent=text;
+        previewButton.setAttribute('aria-pressed',String(playing));
+      }
+      const previewButton=document.createElement('button');
+      if (!options.standalone) {
+        previewButton.type='button';
+        previewButton.id='relayPreview';
+        previewButton.onclick=()=>{
+          if (previewStart===null) {
+            // Leave already displayed transfers out of the synthetic replay.
+            pending=[];
+            pulse=null;
+            previewStart=clock;
+            interruptAt=Infinity;
+            relayLabel();
+          } else finishPreview(420);
+          invalidate();
+        };
+        stage.append(previewButton);
+        relayLabel();
+      }
+
+      function finishPreview(delay) {
+        previewStart=null;
+        resumeAt=clock+delay;
+        relayLabel();
+      }
+
+      function transmission() {
+        if (previewStart!==null) {
+          const elapsed=clock-previewStart;
+          const route=relay[Math.floor(elapsed/demoLeg)];
+          if (clock>=interruptAt || !route) finishPreview(0);
+          else return elapsed%demoLeg<visibleMs ? {route,age:elapsed%demoLeg} : null;
+        }
+        if (offline || clock<resumeAt) return null;
+        if (pulse && clock-pulse.start>=leg) pulse=null;
+        if (!pulse && pending.length) pulse={route:pending.shift(),start:clock};
+        if (!pulse || clock-pulse.start>=visibleMs) return null;
+        return {route:pulse.route,age:clock-pulse.start};
+      }
+
+      function glow(x,y,r,color,strength) {
+        const light=ctx.createRadialGradient(x,y,0,x,y,r);
+        light.addColorStop(0,color);
+        light.addColorStop(.26,color+'92');
+        light.addColorStop(1,color+'00');
+        ctx.save();
+        ctx.globalAlpha*=strength;
+        ctx.fillStyle=light;
+        ctx.fillRect(x-r,y-r,r*2,r*2);
+        ctx.restore();
+      }
+
+      function drawChannel([i,j,side],positions,signal,focus) {
         const a=positions[i], b=positions[j];
         const dx=b.x-a.x, dy=b.y-a.y, length=Math.hypot(dx,dy);
-        const bend=side*Math.min(64,length*.16);
+        const bend=side*Math.min(83,length*.19);
         const yAt=t=>2*bend*t*(1-t);
+        const [from,to]=signal?.route || [];
+        const carrying=(from===i && to===j)||(from===j && to===i);
         ctx.save();
-        if (focus && focus!==u && focus!==v) ctx.globalAlpha=.4;
         ctx.translate(a.x,a.y);
         ctx.rotate(Math.atan2(dy,dx));
-        ctx.strokeStyle=color+(active?'b8':'80');
-        ctx.lineWidth=active ? 1.35 : 1;
-        if (!active) ctx.setLineDash([3,6]);
-        ctx.shadowColor=color;
-        ctx.shadowBlur=active ? 5 : 0;
+        if (!carrying && focus && focus!==BODY_IDS[i] && focus!==BODY_IDS[j]) ctx.globalAlpha=.48;
+        ctx.lineWidth=1;
+        const track=ctx.createLinearGradient(0,0,length,0);
+        const alpha=carrying ? '86' : '58';
+        track.addColorStop(0,models[BODY_IDS[i]].color+alpha);
+        track.addColorStop(1,models[BODY_IDS[j]].color+alpha);
+        ctx.strokeStyle=offline ? '#b6c3d328' : track;
         ctx.beginPath();
         ctx.moveTo(0,0);
         ctx.quadraticCurveTo(length/2,bend,length,0);
         ctx.stroke();
-        ctx.setLineDash([]);
-        if (active) {
-          const leg=(clock+offset)/1850;
-          // Send from the hub first when a receipt is also present.
-          const back=reverse && (!forward || Math.floor(leg)%2===0);
-          const progress=reducedMotion ? .5 : Math.min(1,(leg%1)*1.12);
-          const t=back ? 1-progress : progress;
-          const x=length*t, y=yAt(t);
+
+        if (carrying) {
+          const tint=models[BODY_IDS[from]].color;
+          const back=from===j;
+          const at=t=>back ? 1-t : t;
+          const start=positions[from].r/length, end=1-positions[to].r/length;
+          const q=Math.max(0,Math.min(1,(signal.age-launch)/flight));
+          // A quick launch, sustained cruise and a short capture into the corona.
+          const travel=q-.068*Math.sin(2*Math.PI*q);
+          const head=at(start+(end-start)*travel);
+          const x=length*head, y=yAt(head);
           ctx.globalCompositeOperation='lighter';
-          ctx.shadowBlur=0;
-          if (!reducedMotion) {
-            const tail=Math.min(progress,86/length);
-            const end=t+(back?tail:-tail);
-            const trail=ctx.createLinearGradient(length*end,yAt(end),x,y);
-            trail.addColorStop(0,color+'00');
-            trail.addColorStop(.72,color+'b0');
-            trail.addColorStop(1,'#ffffff');
-            ctx.strokeStyle=trail;
-            ctx.lineWidth=3;
+          if (signal.age<launch) {
+            glow(x,y,34,tint,(signal.age/launch)**2);
+          } else if (q<1) {
+            const tail=Math.min(travel*.95,.26,132/length,2.8*(1-travel));
+            const base=at(start+(end-start)*(travel-tail));
+            const grad=ctx.createLinearGradient(length*base,yAt(base),x,y);
+            grad.addColorStop(0,tint+'00');
+            grad.addColorStop(.62,tint+'88');
+            grad.addColorStop(1,tint);
+            ctx.strokeStyle=grad;
             ctx.beginPath();
-            for(let n=0;n<=18;n++) {
-              const q=end+(t-end)*n/18;
-              ctx.lineTo(length*q,yAt(q));
+            for(let n=0;n<=24;n++){
+              const p=base+(head-base)*n/24;
+              ctx.lineTo(length*p,yAt(p));
             }
+            for(const [width,alpha] of [[11,.09],[5,.23],[2.2,1]]){
+              ctx.lineWidth=width;
+              ctx.globalAlpha=alpha;
+              ctx.stroke();
+            }
+            ctx.globalAlpha=1;
+            glow(x,y,25,tint,.95);
+            ctx.globalCompositeOperation='source-over';
+            ctx.fillStyle=tint;
+            ctx.beginPath();
+            ctx.arc(x,y,6,0,Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle='#fff';
+            ctx.beginPath();
+            ctx.arc(x,y,1.85,0,Math.PI*2);
+            ctx.fill();
+          } else {
+            const fade=(signal.age-launch-flight)/afterglow;
+            const target=models[BODY_IDS[to]].color;
+            glow(x,y,44+28*fade,target,(1-fade)**2);
+            ctx.strokeStyle=target;
+            ctx.globalAlpha=.8*(1-fade)**2;
+            ctx.lineWidth=2;
+            const angle=Math.atan2(y,x-(back?0:length));
+            ctx.beginPath();
+            ctx.arc(back?0:length,0,positions[to].r*(1.12+fade*.65),angle-.86,angle+.86);
             ctx.stroke();
           }
-          const halo=ctx.createRadialGradient(x,y,0,x,y,22);
-          halo.addColorStop(0,'#ffffff');
-          halo.addColorStop(.22,color+'db');
-          halo.addColorStop(1,color+'00');
-          ctx.fillStyle=halo;
-          ctx.fillRect(x-22,y-22,44,44);
-          ctx.fillStyle='#fff';
-          ctx.beginPath();
-          ctx.arc(x,y,4,0,Math.PI*2);
-          ctx.fill();
         }
         ctx.restore();
       }
-
       function drawChart(w, h) {
         ctx.clearRect(0,0,w,h);
         const focus = activeFocusId();
         const positions = scene.frame(w,h,clock,reducedMotion,focus);
-        const links = offline ? [] : (state?.links || []);
-        for (const channel of channels) drawChannel(channel,positions,links,focus);
+        const signal=transmission();
+        for (const [i,id] of BODY_IDS.entries()) {
+          if (!offline && state?.nodes?.find(n=>n.id===id)?.active) positions[i].r*=1.12;
+        }
+        for (const pair of pairs) drawChannel(pair,positions,signal,focus);
         projectedStars=BODY_IDS.map((id,i)=>{
           const {x,y,r}=positions[i];
           const n=state?.nodes?.find(n=>n.id===id);
           const busy=!offline && !!n?.active;
           const color=offline ? '#8894a6' : models[id].color;
-          const radius=r*(busy ? 1.16 : 1);
+          const radius=r;
           ctx.save();
           ctx.translate(x,y);
           ctx.globalCompositeOperation='lighter';
@@ -1296,11 +1397,12 @@
           if (w >= 900) {
             ctx.save();
             ctx.font = '500 14px system-ui';
-            ctx.textAlign = i === 1 ? 'right' : 'left';
+            ctx.textAlign = i===0 ? 'center' : i===1 ? 'right' : 'left';
             ctx.fillStyle = '#fff';
             ctx.shadowColor = '#000';
             ctx.shadowBlur = 5;
-            ctx.fillText(models[id].provider || models[id].name, x+(i===1?-1:1)*(radius+19), y+4, 86);
+            const labelX=i===0 ? x : x+(i===1?-1:1)*(radius+19);
+            ctx.fillText(models[id].provider || models[id].name,labelX,i===0 ? y+radius+27 : y+4,86);
             ctx.restore();
           }
           return {id,x,y,r:Math.max(34,radius+8),coreR:radius,z:0,nodeData:n};
@@ -1477,6 +1579,7 @@
           btn.setAttribute('aria-pressed', String(btn.dataset.regime === curRegime));
         });
 
+        if (!options.standalone) relayLabel();
         demoBadge.hidden = !state?.is_demo;
         const demoTxt = t('orbitDemoTag');
         demoBadge.textContent = demoTxt !== 'orbitDemoTag' ? demoTxt : 'DEMO · synthetic';
@@ -1663,7 +1766,7 @@
       }
 
       function targetFrameMs() {
-        if (!options.standalone && reducedMotion) return 1000;
+        if (!options.standalone && reducedMotion && previewStart===null && !pulse && !pending.length) return 1000;
         if (!options.standalone) return windowFocused ? 16 : 50;
         if (drag || Math.abs(velocity) + Math.abs(tiltVelocity) > 0.00002 || Math.abs(targetZoom - zoom) > 0.002) return 16;
         if (windowFocused) return 22;
@@ -1729,7 +1832,7 @@
         }
 
         if (!paused) {
-          clock += Math.min(rawDt, 100);
+          clock += Math.min(rawDt, options.standalone ? 100 : 250);
           // Very slow observatory azimuth auto-drift (~1 rev / 6 min); resumes 8s after user interaction
           const idleMs = now - lastUserInteract;
           if (options.standalone && !reducedMotion && !drag && Math.abs(velocity) < 0.00002 && idleMs > 8000) {
@@ -1784,6 +1887,7 @@
       return {
         update(orbitState) {
           if (!orbitState) return;
+          if (!options.standalone) updateTransfers(orbitState);
           state = orbitState;
           root.removeAttribute("data-offline");
           offline = false;
@@ -1832,6 +1936,8 @@
           }
         },
         offline() {
+          pending=[];
+          pulse=null;
           offline = true;
           root.dataset.offline = "true";
           renderLabels();

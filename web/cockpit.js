@@ -230,7 +230,7 @@
       pin.dataset.signal=n.active?'running':n.activity||'unknown';
     }
     const busy=nodes.filter(n=>n.active).length;
-    $('skyKey').textContent=zh?'●  交接方向      ┄  暂无交接':'●  Handoff direction     ┄  Idle';
+    $('skyKey').textContent=zh?'光点颜色对应发送方':'Light follows the sender’s color';
     $('skyTitle').textContent=zh?'三日凌空':'Three Suns';
     $('skyCount').textContent=zh?busy+' 个模型运行中   /   '+list.length+' 项未结':busy+' running   /   '+list.length+' open';
     const ledger=$('handoffs');

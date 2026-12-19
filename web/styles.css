@@ -552,3 +552,13 @@ label { display:block; font-size:13px; color:var(--ink-2); margin-top:9px }
   #orbitMount #skyKey {bottom:8%}
   #orbitMount .orbit-era-pill::before {content:'3BP    /    Observatory'; letter-spacing:.16em}
 }
+
+#relayPreview {
+  position:absolute; z-index:6; bottom:calc(8% - 7px); left:calc(var(--gutter) + 150px);
+  height:31px; padding:0 12px; font:500 13px var(--ui);
+  color:#def1ff; border:1px solid #aecded4a; background:#091629ad; border-radius:16px;
+}
+#relayPreview::before {content:'▶'; font-size:10px; color:#a5e6ff; margin-right:6px}
+#relayPreview[aria-pressed=true]::before {content:'■'}
+#relayPreview:hover,#relayPreview:focus-visible {background:#16304b; border-color:#91cdf7}
+html[lang^=en] #relayPreview {left:calc(var(--gutter) + 220px)}

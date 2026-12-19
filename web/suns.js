@@ -187,7 +187,7 @@ window.ThreeSunScene = function(ctx) {
   function choreography(ctx) {
     const TAU = Math.PI * 2;
     // Keep each role in its own corner even as the photospheres drift.
-    const anchors = [[.64, .206, 32], [.425, .585, 29], [.855, .585, 29]];
+    const anchors = [[.64,.206,32,17000],[.425,.585,29,11000],[.855,.585,29,14000]];
     const COLORS = ['120,185,255', '118,238,198', '255,164,104'];
     const dust = Array.from({ length: 20 }, (_, k) => ({
       x: 0.36 + ((k * 0.6180339887) % 1) * 0.59,
@@ -202,7 +202,7 @@ window.ThreeSunScene = function(ctx) {
     return function frame(w, h, clock, reduced, focus) {
       const dt = lastClock === null ? 0 : Math.max(0, clock - lastClock);
       lastClock = clock;
-      if (!reduced && !focus) simMs += Math.min(dt, 120);
+      if (!reduced) simMs += Math.min(dt, 120);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.lineCap = 'round';
@@ -214,12 +214,18 @@ window.ThreeSunScene = function(ctx) {
         ctx.fill();
       }
       ctx.restore();
-      const phase = reduced ? 0 : simMs * TAU / 15400;
-      return anchors.map(([x,y,r], i) => ({
-        x: w*(x + (i===0 ? .064 : .035)*Math.sin(phase+i*TAU/3)),
-        y: h*(y + (i===0 ? .042 : .075)*Math.cos(phase+i*TAU/3)),
-        r: r*(1+.07*Math.sin(phase+i*TAU/3))
-      }));
+      const amplitude=w<900 ? 5 : 10;
+      return anchors.map(([x,y,r,period], i) => {
+        const mean=(reduced ? 0 : simMs * TAU / period)+i*TAU/3;
+        let phase=mean;
+        for(let step=0;step<4;step++) phase=mean+.18*Math.sin(phase);
+        const depth=Math.sin(phase+.46);
+        return {
+          x:w*x+amplitude*(Math.cos(phase)-.09),
+          y:h*y+amplitude*.83*Math.sin(phase+i*.34),
+          r:r*(1+.05*depth)
+        };
+      });
     };
   }
 

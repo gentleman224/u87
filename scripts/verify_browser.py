@@ -52,6 +52,38 @@ def _check_pwa_and_controls(page, base):
     assert page.locator("#tab-overview").is_visible()
 
 
+def _check_relay(page):
+    """Observe packet fills from the demo canvas, independent of frame rate."""
+    try:
+        page.evaluate("""() => {
+            const proto = CanvasRenderingContext2D.prototype;
+            if (!window.__relayOrigArc) window.__relayOrigArc = proto.arc;
+            window.__relayColors = [];
+            const orig = window.__relayOrigArc;
+            proto.arc = function (x, y, r) {
+                if (r === 6 && document.querySelector('#relayPreview')?.ariaPressed === 'true' &&
+                    this.canvas?.matches('#orbitMount canvas') && typeof this.fillStyle === 'string') {
+                    window.__relayColors.push(this.fillStyle.toLowerCase());
+                }
+                return orig.apply(this, arguments);
+            };
+        }""")
+        page.locator("#relayPreview").click()
+        page.wait_for_function("() => document.querySelector('#relayPreview')?.getAttribute('aria-pressed') === 'true'", timeout=5000)
+        page.wait_for_function("() => document.querySelector('#relayPreview')?.getAttribute('aria-pressed') === 'false'", timeout=15000)
+        colors = page.evaluate("() => window.__relayColors || []")
+        dedup = [c for i, c in enumerate(colors) if i == 0 or c != colors[i - 1]]
+        assert dedup == ["#5ed6b2", "#ffa45e", "#7ea4ff"], f"Unexpected relay colors: {dedup}"
+    finally:
+        page.evaluate("""() => {
+            if (window.__relayOrigArc) {
+                CanvasRenderingContext2D.prototype.arc = window.__relayOrigArc;
+                delete window.__relayOrigArc;
+                delete window.__relayColors;
+            }
+        }""")
+
+
 def _check_antigravity(page, base):
     """Drive the actual UI against synthetic responses, never starting a local collector."""
     snapshot = page.request.get(base + "/api/state?demo=0").json()
@@ -170,6 +202,13 @@ def main() -> int:
                             return false;
                         }""")
                         assert non_blank, "3D orbit canvas rendered blank"
+                        relay = page.locator("#relayPreview")
+                        relay.click()
+                        assert relay.get_attribute("aria-pressed") == "true"
+                        relay.click()
+                        assert relay.get_attribute("aria-pressed") == "false"
+                        _check_relay(page)
+                        checks["relay_preview_toggle_and_colors"] = True
                         checks["desktop_cockpit_and_3d_canvas"] = True
                         _check_pwa_and_controls(page, base)
                         checks["pwa_theme_and_local_navigation"] = True

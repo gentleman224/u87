@@ -542,3 +542,13 @@ label { display:block; font-size:13px; color:var(--ink-2); margin-top:9px }
   .period {min-height:31px}
   .station-foot {margin-top:6px}
 }
+
+@media(min-width:900px) {
+  #orbitMount .orbit-sync, #orbitMount #skyKey {
+    padding:0; border:none; background:none; color:#b7c7dc;
+    text-shadow:0 1px 5px #020613;
+  }
+  #orbitMount .orbit-sync {font-size:12px}
+  #orbitMount #skyKey {bottom:8%}
+  #orbitMount .orbit-era-pill::before {content:'3BP    /    Observatory'; letter-spacing:.16em}
+}

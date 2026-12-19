@@ -230,7 +230,7 @@
       pin.dataset.signal=n.active?'running':n.activity||'unknown';
     }
     const busy=nodes.filter(n=>n.active).length;
-    $('skyKey').textContent=zh?'──  派发 / 回传 / 请示       ┄┄  复核       ···  返工':'──  Dispatch / Receipt / Consult     ┄┄  Review     ···  Rework';
+    $('skyKey').textContent=zh?'●  交接方向      ┄  暂无交接':'●  Handoff direction     ┄  Idle';
     $('skyTitle').textContent=zh?'三日凌空':'Three Suns';
     $('skyCount').textContent=zh?busy+' 个模型运行中   /   '+list.length+' 项未结':busy+' running   /   '+list.length+' open';
     const ledger=$('handoffs');

@@ -1192,50 +1192,83 @@
       // Home uses a choreographed figure eight. Standalone retains the physics simulation.
       const scene = options.standalone ? null : window.ThreeSunScene(ctx);
 
+      // One arc per pair. Opposite directions take turns on the same path.
+      const channels = [
+        [1,0,'#72e5ec',-1,0],
+        [0,2,'#e0b3ff',-1,780],
+        [1,2,'#ffd18c',1,390]
+      ];
+      function drawChannel(channel, positions, links, focus) {
+        const [i,j,tint,side,offset]=channel;
+        const u=BODY_IDS[i], v=BODY_IDS[j];
+        const sending=(from,to)=>links.some(l=>l.active && !l.previous &&
+          l.source===from && l.target===to);
+        const forward=sending(u,v), reverse=sending(v,u);
+        const active=forward || reverse;
+        const color=offline ? '#929bab' : tint;
+        const a=positions[i], b=positions[j];
+        const dx=b.x-a.x, dy=b.y-a.y, length=Math.hypot(dx,dy);
+        const bend=side*Math.min(64,length*.16);
+        const yAt=t=>2*bend*t*(1-t);
+        ctx.save();
+        if (focus && focus!==u && focus!==v) ctx.globalAlpha=.4;
+        ctx.translate(a.x,a.y);
+        ctx.rotate(Math.atan2(dy,dx));
+        ctx.strokeStyle=color+(active?'b8':'80');
+        ctx.lineWidth=active ? 1.35 : 1;
+        if (!active) ctx.setLineDash([3,6]);
+        ctx.shadowColor=color;
+        ctx.shadowBlur=active ? 5 : 0;
+        ctx.beginPath();
+        ctx.moveTo(0,0);
+        ctx.quadraticCurveTo(length/2,bend,length,0);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (active) {
+          const leg=(clock+offset)/1850;
+          // Send from the hub first when a receipt is also present.
+          const back=reverse && (!forward || Math.floor(leg)%2===0);
+          const progress=reducedMotion ? .5 : Math.min(1,(leg%1)*1.12);
+          const t=back ? 1-progress : progress;
+          const x=length*t, y=yAt(t);
+          ctx.globalCompositeOperation='lighter';
+          ctx.shadowBlur=0;
+          if (!reducedMotion) {
+            const tail=Math.min(progress,86/length);
+            const end=t+(back?tail:-tail);
+            const trail=ctx.createLinearGradient(length*end,yAt(end),x,y);
+            trail.addColorStop(0,color+'00');
+            trail.addColorStop(.72,color+'b0');
+            trail.addColorStop(1,'#ffffff');
+            ctx.strokeStyle=trail;
+            ctx.lineWidth=3;
+            ctx.beginPath();
+            for(let n=0;n<=18;n++) {
+              const q=end+(t-end)*n/18;
+              ctx.lineTo(length*q,yAt(q));
+            }
+            ctx.stroke();
+          }
+          const halo=ctx.createRadialGradient(x,y,0,x,y,22);
+          halo.addColorStop(0,'#ffffff');
+          halo.addColorStop(.22,color+'db');
+          halo.addColorStop(1,color+'00');
+          ctx.fillStyle=halo;
+          ctx.fillRect(x-22,y-22,44,44);
+          ctx.fillStyle='#fff';
+          ctx.beginPath();
+          ctx.arc(x,y,4,0,Math.PI*2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
       function drawChart(w, h) {
         ctx.clearRect(0,0,w,h);
         const focus = activeFocusId();
         const positions = scene.frame(w,h,clock,reducedMotion,focus);
         const links = offline ? [] : (state?.links || []);
-        for (const [i,j] of [[0,1],[1,0],[0,2],[2,0],[1,2],[2,1]]) {
-          const u = BODY_IDS[i], v = BODY_IDS[j];
-          const rows = links.filter(l => (l.persistent || l.active) &&
-            l.source===u && l.target===v);
-          const link = rows.find(l=>l.active) || rows.find(l=>!l.previous) || rows[0];
-          if (!link) continue;
-          const a=positions[i], b=positions[j];
-          const dx=b.x-a.x, dy=b.y-a.y, length=Math.hypot(dx,dy);
-          const bend=Math.min(48,length*.19);
-          ctx.save();
-          ctx.translate(a.x,a.y);
-          ctx.rotate(Math.atan2(dy,dx));
-          ctx.lineWidth=link.active ? 1.8 : 1;
-          ctx.strokeStyle=link.previous ? '#dce7ff48' : link.active ? '#f4f9ff' : '#c4dcff85';
-          ctx.setLineDash(link.kind==='rework' ? [2,5] : ['review','auditing'].includes(link.kind) ? [8,6] : []);
-          ctx.beginPath();
-          ctx.moveTo(0,0);
-          ctx.quadraticCurveTo(length/2,-bend,length,0);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.fillStyle=ctx.strokeStyle;
-          ctx.beginPath();
-          ctx.moveTo(length/2+8,-bend/2);
-          ctx.lineTo(length/2-6,-bend/2-5);
-          ctx.lineTo(length/2-6,-bend/2+5);
-          ctx.fill();
-          if (link.active && !reducedMotion) {
-            const t=(clock % 2600)/1400;
-            if(t<1){
-              ctx.shadowBlur=9;
-              ctx.shadowColor=models[link.source].color;
-              ctx.fillStyle='#ffffff';
-              ctx.beginPath();
-              ctx.arc(length*t,-2*bend*t*(1-t),2.5,0,Math.PI*2);
-              ctx.fill();
-            }
-          }
-          ctx.restore();
-        }
+        for (const channel of channels) drawChannel(channel,positions,links,focus);
         projectedStars=BODY_IDS.map((id,i)=>{
           const {x,y,r}=positions[i];
           const n=state?.nodes?.find(n=>n.id===id);
@@ -1246,8 +1279,8 @@
           ctx.translate(x,y);
           ctx.globalCompositeOperation='lighter';
           const aura=ctx.createRadialGradient(0,0,0,0,0,radius*8);
-          aura.addColorStop(0,color+'99');
-          aura.addColorStop(.25,color+'35');
+          aura.addColorStop(0,color+'72');
+          aura.addColorStop(.25,color+'29');
           aura.addColorStop(.55,color+'0d');
           aura.addColorStop(1,color+'00');
           ctx.fillStyle=aura;
@@ -1255,19 +1288,19 @@
           if(focus===id){
             ctx.strokeStyle=color+'bb';
             ctx.beginPath();
-            ctx.arc(0,0,radius*1.85,0,Math.PI*2);
+            ctx.arc(0,0,radius+11,0,Math.PI*2);
             ctx.stroke();
           }
           ctx.restore();
           scene.paint(x,y,radius,color,clock+i*1560,busy,focus===id,reducedMotion);
           if (w >= 900) {
             ctx.save();
-            ctx.font = '600 13px system-ui';
+            ctx.font = '500 14px system-ui';
             ctx.textAlign = i === 1 ? 'right' : 'left';
             ctx.fillStyle = '#fff';
             ctx.shadowColor = '#000';
             ctx.shadowBlur = 5;
-            ctx.fillText(models[id].provider || models[id].name, x+(i===1?-1:1)*(radius+15), y+4, 86);
+            ctx.fillText(models[id].provider || models[id].name, x+(i===1?-1:1)*(radius+19), y+4, 86);
             ctx.restore();
           }
           return {id,x,y,r:Math.max(34,radius+8),coreR:radius,z:0,nodeData:n};
@@ -1631,7 +1664,7 @@
 
       function targetFrameMs() {
         if (!options.standalone && reducedMotion) return 1000;
-        if (!options.standalone && windowFocused) return 40;
+        if (!options.standalone) return windowFocused ? 16 : 50;
         if (drag || Math.abs(velocity) + Math.abs(tiltVelocity) > 0.00002 || Math.abs(targetZoom - zoom) > 0.002) return 16;
         if (windowFocused) return 22;
         return 220;

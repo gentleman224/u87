@@ -44,6 +44,7 @@ window.ThreeSunScene = function(ctx) {
     const mkCan = (s) => { const cv = document.createElement("canvas"); cv.width = cv.height = s; return [cv, cv.getContext("2d")]; };
     const build = (key, hex) => {
       const c = parseHex(hex);
+      const seed = c[0]*21 + c[1]*5 + c[2]*13;
       const [disc, dc] = mkCan(144), di = dc.createImageData(144, 144), dd = di.data;
       for (let y = 0; y < 144; y++) for (let x = 0; x < 144; x++) {
         const nx = (x - 71.5) / 64, ny = (y - 71.5) / 64, r = Math.hypot(nx, ny);
@@ -54,14 +55,14 @@ window.ThreeSunScene = function(ctx) {
         if (r > rim + 0.035) continue;
         const rn = Math.min(1, r / rim), mu = Math.sqrt(Math.max(0, 1 - rn * rn));
         const pf = rn > 1e-4 ? Math.asin(Math.min(0.996, rn)) / rn : 1;
-        const sx = nx * pf, sy = ny * pf;
+        const sx = nx * pf + seed, sy = ny * pf;
         const wx = fbm(sx * 2.1 + 3.1, sy * 2.1 + 7.4), wy = fbm(sx * 2.1 + 9.2, sy * 2.1 + 1.8);
         const g1 = cell(sx * 4.8 + wx * 0.75, sy * 4.8 + wy * 0.75);
-        const g2 = fbm(sx * 3.2 - wy * 0.6 + 11.4, sy * 3.2 + wx * 0.6 + 4.1);
+        const g2 = fbm(sx * 3.8 - wy * 1.8 + 11.4, sy * 3.8 + wx * 1.8 + 4.1);
         const fac = Math.pow(Math.max(0, fbm(sx * 2.6 + 17, sy * 2.6 + 23) - 0.52) * 2.1, 1.8);
         const ld = 0.21 + 0.79 * Math.pow(mu, 0.54);
         const edgeGlow = Math.exp(-Math.pow((r - rim * 0.99) / 0.032, 2)) * (0.22 + 0.42 * vn(ca * 18 + 6, sa * 18 + 6));
-        const v = ld * (0.64 + 0.52 * (g1 * 0.6 + g2 * 0.4) + 0.34 * fac) + 0.24 * mu * mu + edgeGlow;
+        const v = ld * (0.31 + 0.61 * (g1 * 0.12 + g2 * 0.88) + 0.48 * fac) + 0.11 * mu * mu + edgeGlow * 1.3;
         const a = Math.min(1, Math.max(0, (rim + 0.025 - r) / 0.036));
         putCol(dd, (y * 144 + x) * 4, v, c, a);
       }
@@ -71,7 +72,7 @@ window.ThreeSunScene = function(ctx) {
         const nx = (x - 63.5) / 58, ny = (y - 63.5) / 58, r = Math.hypot(nx, ny);
         if (r >= 0.98) continue;
         const mu = Math.sqrt(1 - r * r), pf = r > 1e-4 ? Math.asin(Math.min(0.99, r)) / r : 1;
-        const sx = nx * pf, sy = ny * pf;
+        const sx = nx * pf + seed, sy = ny * pf;
         const w = fbm(sx * 2.4 + 31, sy * 2.4 + 47);
         const g = cell(sx * 5.6 + w * 0.8 + 14, sy * 5.6 - w * 0.8 + 29);
         const hot = Math.pow(g, 1.9) * Math.pow(mu, 0.78);
@@ -131,7 +132,7 @@ window.ThreeSunScene = function(ctx) {
       const act = busy === true ? 1 : Math.max(0, Math.min(1.5, +busy || 0));
       const foc = focus === true ? 1 : Math.max(0, Math.min(1.5, +focus || 0));
       const t = reduced ? 2.4 : (+time || 0) * 0.001;
-      const spd = reduced ? 0 : 1 + act * 1.45;
+      const spd = reduced ? 0 : 0.76 + act * 0.6;
       const breath = reduced ? 1 : 1 + (0.048 + 0.032 * act) * Math.sin(t * (0.95 + act * 0.5)) + 0.022 * Math.sin(t * 2.17 + 1.3);
       const gain = breath * (1 + 0.28 * foc);
       const pa = ctx.globalAlpha, pc = ctx.globalCompositeOperation, ps = ctx.strokeStyle, pw = ctx.lineWidth, pl = ctx.lineCap;
@@ -147,14 +148,14 @@ window.ThreeSunScene = function(ctx) {
         }
       };
       const hr = r * (3.35 + 0.24 * foc + 0.14 * act) * (0.97 + 0.03 * breath);
-      draw(s.halo, hr, t * 0.02 * spd, (0.78 + 0.18 * foc + 0.08 * act) * breath, "lighter");
+      draw(s.halo, hr, t * 0.02 * spd, (0.45 + 0.12 * foc + 0.06 * act) * breath, "lighter");
       const cr = r * 1.778 * (1 + 0.045 * act + (reduced ? 0 : 0.018 * Math.sin(t * 1.4)));
-      draw(s.crown, cr, t * 0.045 * spd, (0.58 + 0.2 * act + 0.14 * foc) * breath, "lighter");
+      draw(s.crown, cr, t * 0.045 * spd, (0.42 + 0.08 * act + 0.09 * foc) * breath, "lighter");
       draw(s.disc, r * 1.125, t * 0.014 * spd, 1, "source-over");
-      draw(s.conv, r * 1.07, t * 0.055 * spd, 0.22 + 0.14 * act + 0.1 * foc, "lighter");
-      draw(s.conv, r * 1.04, -t * 0.038 * spd + 2.1, 0.17 + 0.12 * act + 0.08 * foc, "lighter");
-      draw(s.halo, r * (1.28 + 0.14 * foc), -t * 0.03 * spd, (0.28 + 0.22 * foc + 0.06 * act) * breath, "lighter");
-      draw(s.crown, cr * (1.02 + (reduced ? 0 : 0.022 * Math.sin(t * 1.9 + 1.1))), -t * 0.036 * spd + 2.35, (0.44 + 0.18 * act + 0.12 * foc) * breath, "lighter");
+      draw(s.conv, r * 1.07, t * 0.055 * spd, 0.12 + 0.04 * act + 0.04 * foc, "lighter");
+      draw(s.conv, r * 1.04, -t * 0.038 * spd + 2.1, 0.08 + 0.04 * act + 0.03 * foc, "lighter");
+      draw(s.halo, r * (1.28 + 0.14 * foc), -t * 0.03 * spd, (0.055 + 0.055 * foc + 0.025 * act) * breath, "lighter");
+      draw(s.crown, cr * (1.02 + (reduced ? 0 : 0.022 * Math.sin(t * 1.9 + 1.1))), -t * 0.036 * spd + 2.35, (0.26 + 0.08 * act + 0.08 * foc) * breath, "lighter");
       if (m) ctx.setTransform(m);
       ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
       for (let i = 0; i < fils.length; i++) {
@@ -171,7 +172,7 @@ window.ThreeSunScene = function(ctx) {
         const x1 = x + Math.cos(a1) * r1, y1 = y + Math.sin(a1) * r1;
         const x2 = x + Math.cos(a2) * r2, y2 = y + Math.sin(a2) * r2;
         const x3 = x + Math.cos(a3) * r3, y3 = y + Math.sin(a3) * r3;
-        const al = Math.min(1, vis * gain);
+        const al = Math.min(1, vis * gain * 0.53);
         ctx.strokeStyle = s.fOut; ctx.lineWidth = Math.max(1.1, r * 0.078); ctx.globalAlpha = 0.16 * al;
         subBez(x0, y0, x1, y1, x2, y2, x3, y3, 1);
         ctx.strokeStyle = s.fMid; ctx.lineWidth = Math.max(0.68, r * 0.032); ctx.globalAlpha = 0.42 * al;
@@ -184,8 +185,9 @@ window.ThreeSunScene = function(ctx) {
   }
 
   function choreography(ctx) {
-    const TAU = Math.PI * 2, PERIOD = 81000, BASE = 2.32, WAKE = 1.16, SEG = 52;
-    const CT = Math.cos(-0.09), ST = Math.sin(-0.09);
+    const TAU = Math.PI * 2;
+    // Keep each role in its own corner even as the photospheres drift.
+    const anchors = [[.64, .206, 32], [.425, .585, 29], [.855, .585, 29]];
     const COLORS = ['120,185,255', '118,238,198', '255,164,104'];
     const dust = Array.from({ length: 20 }, (_, k) => ({
       x: 0.36 + ((k * 0.6180339887) % 1) * 0.59,
@@ -197,25 +199,10 @@ window.ThreeSunScene = function(ctx) {
     }));
     let lastClock = null, simMs = 0;
 
-    function sample(u, w, h) {
-      const lx = (Math.sin(u) + 0.085 * Math.sin(3 * u)) / 0.915;
-      const ly = (Math.sin(2 * u) + 0.07 * Math.sin(4 * u)) / 1.07;
-      const d = 0.5 + 0.5 * Math.cos(u - 0.45);
-      return {
-        x: 0.645 * w + (lx * CT - ly * ST) * 0.265 * w,
-        y: 0.436 * h + (lx * ST + ly * CT) * 0.205 * h,
-        r: 16 + 13 * d,
-        d
-      };
-    }
-
     return function frame(w, h, clock, reduced, focus) {
       const dt = lastClock === null ? 0 : Math.max(0, clock - lastClock);
       lastClock = clock;
       if (!reduced && !focus) simMs += Math.min(dt, 120);
-      const phase = BASE + 0.19 * Math.sin(simMs / PERIOD * TAU);
-      const suns = [];
-
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.lineCap = 'round';
@@ -226,42 +213,13 @@ window.ThreeSunScene = function(ctx) {
         ctx.arc(m.x * w, m.y * h, m.s * (0.85 + 0.3 * tw), 0, TAU);
         ctx.fill();
       }
-      // A continuous figure eight behind the directional handoff arrows.
-      ctx.beginPath();
-      for (let j = 0; j <= 240; j++) {
-        const p = sample(TAU * j / 240, w, h);
-        ctx.lineTo(p.x, p.y);
-      }
-      ctx.strokeStyle = 'rgba(153,191,255,.13)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      for (let i = 0; i < 3; i++) {
-        const u = phase + (i * TAU) / 3, col = COLORS[i];
-        let prev = sample(u - WAKE, w, h);
-        for (let s = 1; s <= SEG; s++) {
-          const t = s / SEG, curr = sample(u - WAKE * (1 - t), w, h);
-          ctx.strokeStyle = `rgba(${col},${(t * t * (0.32 + 0.29 * curr.d)).toFixed(3)})`;
-          ctx.lineWidth = (0.35 + 0.9 * t) * (0.65 + 0.45 * curr.d);
-          ctx.beginPath();
-          ctx.moveTo(prev.x, prev.y);
-          ctx.lineTo(curr.x, curr.y);
-          ctx.stroke();
-          prev = curr;
-        }
-        for (let m = 1; m <= 4; m++) {
-          const frac = m / 4.6, p = sample(u - frac * WAKE, w, h);
-          const tw = Math.pow(0.5 + 0.5 * Math.sin(simMs * (0.002 + m * 0.0004) + i * 2.1 + m * 1.9), 2);
-          const ox = Math.sin(m * 2.7 + i * 1.9) * (3 + m * 2.2);
-          const oy = Math.cos(m * 3.1 + i * 1.3) * (3 + m * 2.2);
-          ctx.fillStyle = `rgba(${col},${((0.06 + 0.34 * tw) * (1 - frac * 0.65) * (0.55 + 0.45 * p.d)).toFixed(3)})`;
-          ctx.beginPath();
-          ctx.arc(p.x + ox, p.y + oy, 0.55 + 0.65 * tw * p.d, 0, TAU);
-          ctx.fill();
-        }
-        suns.push({ x: prev.x, y: prev.y, r: prev.r });
-      }
       ctx.restore();
-      return suns;
+      const phase = reduced ? 0 : simMs * TAU / 15400;
+      return anchors.map(([x,y,r], i) => ({
+        x: w*(x + (i===0 ? .064 : .035)*Math.sin(phase+i*TAU/3)),
+        y: h*(y + (i===0 ? .042 : .075)*Math.cos(phase+i*TAU/3)),
+        r: r*(1+.07*Math.sin(phase+i*TAU/3))
+      }));
     };
   }
 

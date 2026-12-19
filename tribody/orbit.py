@@ -176,6 +176,8 @@ def project_orbit(snapshot: dict[str, Any]) -> dict[str, Any]:
         links.insert(0, dict(source=row["source"], target=row["target"], task_id=row["task_id"],
                           kind=row["phase"], round=row["round"], active=row["phase"] not in
                           ("paused", "failed", "arbitration", "awaiting_confirmation"), persistent=True))
+    # A concurrent consultation is independent of the task's main handoff.
+    open_rows = {row["task_id"]: row for row in collaborations}
     for ev in dispatches[:12]:
         src = ev.get("source")
         tgt = ev.get("target")
@@ -194,6 +196,13 @@ def project_orbit(snapshot: dict[str, Any]) -> dict[str, Any]:
             "at": ev.get("at"),
             "active": is_active,
         })
+        row = open_rows.get(ev.get("task_id"))
+        if row and is_active and ev.get("kind") == "consult":
+            pair = dict(source=src, target=tgt)
+            if (src, tgt) != (row["source"], row["target"]) and pair not in row.get("consults", []):
+                row.setdefault("consults", []).append(pair)
+                links.append(dict(**pair, task_id=row["task_id"], kind="consult", active=True))
+            continue
         if not is_demo and ev.get("task_id") in by_task:
             continue  # A stale event must never resurrect a finished or reversed handoff.
         existing = next((l for l in links if l["source"] == src and l["target"] == tgt), None)

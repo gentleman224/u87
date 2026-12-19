@@ -98,6 +98,17 @@ class TriBodyCoreTests(unittest.TestCase):
         self.assertEqual(len(tokens["series"]), 14)
         self.assertAlmostEqual(sum(tokens["shares"].values()), 1.0, places=5)
 
+    def test_parallel_consultation_preserves_primary_handoff(self):
+        snap = build_demo_snapshot(self.config)
+        snap["is_demo"] = False
+        orbit = project_orbit(snap)
+        task = next(r for r in orbit["collaborations"] if r["task_id"] == "DEMO-01")
+        self.assertEqual((task["source"], task["target"]), ("hub", "executor"))
+        self.assertEqual(task["consults"], [{"source": "hub", "target": "advisor"}])
+        self.assertTrue(any(l["kind"] == "consult" and l["active"] for l in orbit["links"]))
+        snap["tasks"][0]["status"] = "done"
+        self.assertFalse(any(l["kind"] == "consult" for l in project_orbit(snap)["links"]))
+
     def test_zero_permission_inbox_collector(self) -> None:
         inbox = InboxCollector(self.store)
         event_file = self.data_dir / "inbox" / "01-batch.json"

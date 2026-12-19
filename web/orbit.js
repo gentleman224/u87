@@ -1197,20 +1197,20 @@
         const focus = activeFocusId();
         const positions = scene.frame(w,h,clock,reducedMotion,focus);
         const links = offline ? [] : (state?.links || []);
-        for (const [i,j] of [[0,1],[0,2],[1,2]]) {
+        for (const [i,j] of [[0,1],[1,0],[0,2],[2,0],[1,2],[2,1]]) {
           const u = BODY_IDS[i], v = BODY_IDS[j];
           const rows = links.filter(l => (l.persistent || l.active) &&
-            ((l.source===u && l.target===v) || (l.source===v && l.target===u)));
+            l.source===u && l.target===v);
           const link = rows.find(l=>l.active) || rows.find(l=>!l.previous) || rows[0];
           if (!link) continue;
-          const [a,b] = link.source===u ? [positions[i],positions[j]] : [positions[j],positions[i]];
+          const a=positions[i], b=positions[j];
           const dx=b.x-a.x, dy=b.y-a.y, length=Math.hypot(dx,dy);
-          const bend=Math.min(68,length*.16);
+          const bend=Math.min(48,length*.19);
           ctx.save();
           ctx.translate(a.x,a.y);
           ctx.rotate(Math.atan2(dy,dx));
-          ctx.lineWidth=link.active ? 1.2 : 1;
-          ctx.strokeStyle=link.previous ? '#dce7ff48' : link.active ? '#eef4ffbb' : '#c4dcff85';
+          ctx.lineWidth=link.active ? 1.8 : 1;
+          ctx.strokeStyle=link.previous ? '#dce7ff48' : link.active ? '#f4f9ff' : '#c4dcff85';
           ctx.setLineDash(link.kind==='rework' ? [2,5] : ['review','auditing'].includes(link.kind) ? [8,6] : []);
           ctx.beginPath();
           ctx.moveTo(0,0);
@@ -1219,9 +1219,9 @@
           ctx.setLineDash([]);
           ctx.fillStyle=ctx.strokeStyle;
           ctx.beginPath();
-          ctx.moveTo(length/2+5,-bend/2);
-          ctx.lineTo(length/2-4,-bend/2-3);
-          ctx.lineTo(length/2-4,-bend/2+3);
+          ctx.moveTo(length/2+8,-bend/2);
+          ctx.lineTo(length/2-6,-bend/2-5);
+          ctx.lineTo(length/2-6,-bend/2+5);
           ctx.fill();
           if (link.active && !reducedMotion) {
             const t=(clock % 2600)/1400;
@@ -1260,6 +1260,16 @@
           }
           ctx.restore();
           scene.paint(x,y,radius,color,clock+i*1560,busy,focus===id,reducedMotion);
+          if (w >= 900) {
+            ctx.save();
+            ctx.font = '600 13px system-ui';
+            ctx.textAlign = i === 1 ? 'right' : 'left';
+            ctx.fillStyle = '#fff';
+            ctx.shadowColor = '#000';
+            ctx.shadowBlur = 5;
+            ctx.fillText(models[id].provider || models[id].name, x+(i===1?-1:1)*(radius+15), y+4, 86);
+            ctx.restore();
+          }
           return {id,x,y,r:Math.max(34,radius+8),coreR:radius,z:0,nodeData:n};
         });
         syncFocusAttr();
@@ -1620,6 +1630,8 @@
       }
 
       function targetFrameMs() {
+        if (!options.standalone && reducedMotion) return 1000;
+        if (!options.standalone && windowFocused) return 40;
         if (drag || Math.abs(velocity) + Math.abs(tiltVelocity) > 0.00002 || Math.abs(targetZoom - zoom) > 0.002) return 16;
         if (windowFocused) return 22;
         return 220;

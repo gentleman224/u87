@@ -230,6 +230,9 @@ def main() -> int:
                         page.wait_for_timeout(350)
                         assert page.locator("#donutWrap svg").count() == 1
                         assert page.locator("#barsWrap svg").count() == 1
+                        page.locator('[data-day="1"]').click()
+                        page.keyboard.press("ArrowRight")
+                        assert page.locator('[data-day="2"]').get_attribute("aria-pressed") == "true"
                         checks["usage_charts"] = True
 
                         page.click('[data-tab="strategy"]')

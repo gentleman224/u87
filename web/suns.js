@@ -184,7 +184,7 @@ window.ThreeSunScene = function(ctx) {
   }
 
   function choreography(ctx) {
-    const TAU = Math.PI * 2, PERIOD = 40000, BASE = 2.02, WAKE = 0.44, SEG = 16;
+    const TAU = Math.PI * 2, PERIOD = 81000, BASE = 2.32, WAKE = 1.16, SEG = 52;
     const CT = Math.cos(-0.09), ST = Math.sin(-0.09);
     const COLORS = ['120,185,255', '118,238,198', '255,164,104'];
     const dust = Array.from({ length: 20 }, (_, k) => ({
@@ -202,9 +202,9 @@ window.ThreeSunScene = function(ctx) {
       const ly = (Math.sin(2 * u) + 0.07 * Math.sin(4 * u)) / 1.07;
       const d = 0.5 + 0.5 * Math.cos(u - 0.45);
       return {
-        x: 0.64 * w + (lx * CT - ly * ST) * 0.265 * w,
-        y: 0.415 * h + (lx * ST + ly * CT) * 0.22 * h,
-        r: 10 + 19 * d,
+        x: 0.645 * w + (lx * CT - ly * ST) * 0.265 * w,
+        y: 0.436 * h + (lx * ST + ly * CT) * 0.205 * h,
+        r: 16 + 13 * d,
         d
       };
     }
@@ -212,8 +212,8 @@ window.ThreeSunScene = function(ctx) {
     return function frame(w, h, clock, reduced, focus) {
       const dt = lastClock === null ? 0 : Math.max(0, clock - lastClock);
       lastClock = clock;
-      if (!reduced) simMs += dt * (focus ? 0.3 : 1);
-      const phase = BASE + (simMs / PERIOD) * TAU;
+      if (!reduced && !focus) simMs += Math.min(dt, 120);
+      const phase = BASE + 0.19 * Math.sin(simMs / PERIOD * TAU);
       const suns = [];
 
       ctx.save();
@@ -226,12 +226,21 @@ window.ThreeSunScene = function(ctx) {
         ctx.arc(m.x * w, m.y * h, m.s * (0.85 + 0.3 * tw), 0, TAU);
         ctx.fill();
       }
+      // A continuous figure eight behind the directional handoff arrows.
+      ctx.beginPath();
+      for (let j = 0; j <= 240; j++) {
+        const p = sample(TAU * j / 240, w, h);
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.strokeStyle = 'rgba(153,191,255,.13)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
       for (let i = 0; i < 3; i++) {
         const u = phase + (i * TAU) / 3, col = COLORS[i];
         let prev = sample(u - WAKE, w, h);
         for (let s = 1; s <= SEG; s++) {
           const t = s / SEG, curr = sample(u - WAKE * (1 - t), w, h);
-          ctx.strokeStyle = `rgba(${col},${(t * t * (0.1 + 0.17 * curr.d)).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(${col},${(t * t * (0.32 + 0.29 * curr.d)).toFixed(3)})`;
           ctx.lineWidth = (0.35 + 0.9 * t) * (0.65 + 0.45 * curr.d);
           ctx.beginPath();
           ctx.moveTo(prev.x, prev.y);

@@ -182,7 +182,7 @@
       queued:['待执行','Queued'],running:['执行中','Executing'],review:['待复核','Awaiting review'],
       auditing:['复核中','Reviewing'],rework:['待返工','Rework'],arbitration:['待裁决','Arbitration'],
       paused:['已暂停','Paused'],failed:['执行失败','Failed'],awaiting_confirmation:['待确认','Confirmation'],
-      dispatch:['已派发','Dispatched']
+      consult:['请示','Consult'],receipt:['已回传','Receipt'],dispatch:['已派发','Dispatched']
     };
     const phase = key=>phases[key]?.[zh?0:1] || key;
     const tones = {hub:'#8FA8FF',executor:'#5ED6B0',advisor:'#F2A36B'};
@@ -192,12 +192,13 @@
       const status = i18n.activityLabel({activity});
       const source = n.source==='codex_cli'?(activity==='unknown'?(zh?'Codex CLI · 会话未知':'Codex CLI · Activity unknown'):'Codex CLI'):pool?(n.id==='hub'?'Antigravity':pool):i18n.quotaWindow(n);
       const windows = ['5h','7d'].map(key=>{
-        const win=n.windows?.find(w=>w.window_label===key) || (n.window===key?n:null);
+        const matches = label => label === key || label === key + ' window';
+        const win=n.windows?.find(w=>matches(w.window_label)) || (matches(n.window)?n:null);
         const pct=win?.remaining_pct;
         const known=Number.isFinite(pct);
         const reset=known&&win.resets_at?formatCountdown(win.resets_at):'—';
         const fill = pct < 20 ? '#f06464' : pct < 50 ? '#e4ac53' : tones[n.id];
-        return `<div class="period" style="--fill:${fill}"><span>${key==='5h'?(zh?'5 小时':'5h'):(zh?'7 天':'7d')}</span>
+        return `<div class="period" data-known="${known}" style="--fill:${fill}"><span>${key==='5h'?(zh?'5 小时':'5h'):(zh?'7 天':'7d')}</span>
           <b>${known?Number(pct.toFixed(1))+'%':'—'}</b>
           <i style="--left:${known?Math.min(100,Math.max(0,pct)):0}%"></i>
           <time>${esc(reset)}</time></div>`;
@@ -229,7 +230,7 @@
       pin.dataset.signal=n.active?'running':n.activity||'unknown';
     }
     const busy=nodes.filter(n=>n.active).length;
-    $('skyKey').textContent=zh?'──  派发       ┄┄  复核       ···  返工':'──  Dispatch     ┄┄  Review     ···  Rework';
+    $('skyKey').textContent=zh?'──  派发 / 回传 / 请示       ┄┄  复核       ···  返工':'──  Dispatch / Receipt / Consult     ┄┄  Review     ···  Rework';
     $('skyTitle').textContent=zh?'三日凌空':'Three Suns';
     $('skyCount').textContent=zh?busy+' 个模型运行中   /   '+list.length+' 项未结':busy+' running   /   '+list.length+' open';
     const ledger=$('handoffs');
@@ -240,7 +241,9 @@
       const pair=[row.source,row.target].filter(Boolean).map(k=>esc(names[k]||k)).join('  →  ');
       return `<button type="button" data-inspect-task="${esc(row.task_id)}" class="handoff">
         <small>${esc(row.task_id)}</small>${past}<strong>${pair}</strong>
-        <span>${esc(phase(row.phase))}</span><small>${zh?'第 '+row.round+' 轮':'Round '+row.round}</small>
+        <span>${esc(phase(row.phase))}</span>
+        ${(row.consults || []).map(c => `<strong>${esc(names[c.source])} → ${esc(names[c.target])}</strong><span>${phase('consult')}</span>`).join('')}
+        <small>${zh?'第 '+row.round+' 轮':'Round '+row.round}</small>
         <span class="handoff-title">${esc(row.title)}</span></button>`;
     }).join('');
     const body=links || `<div class="quiet">${zh?'暂无未结协作':'No open handoffs'}</div>`;
@@ -618,7 +621,7 @@
       `;
 
       const series = data.series || [];
-      const w = Math.max(480, series.length * 36 + 60);
+      const w = Math.max(480, series.length * 46 + 60);
       const left = 48;
       const step = (w - left - 12) / Math.max(1, series.length);
       const maxVal = Math.max(1, ...series.map(r => r.total || 0));
@@ -632,17 +635,48 @@
           y -= h;
           return h > 0.5 ? `<rect x="${(x - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, h - 1.5).toFixed(1)}" rx="2.5" fill="${colors[id]}"/>` : '';
         }).join('');
-        return `<g>${segs}<text x="${x.toFixed(1)}" y="208" text-anchor="middle">${esc(r.label)}</text></g>`;
+        return `<g data-day="${idx}" data-date="${esc(r.label)}" role="button" tabindex="0" aria-label="${esc(r.label)} · ${r.total || 0}">
+          <rect class="day-target" x="${x-step/2}" width="${step}" height="218" fill="transparent"/>${segs}<text x="${x.toFixed(1)}" y="208" text-anchor="middle">${esc(r.label)}</text></g>`;
       }).join('');
 
-      $('barsWrap').innerHTML = `
+      const plot = $('barsWrap');
+      const signature = JSON.stringify([series, names, colors, i18n.getLang()]);
+      if (plot.dataset.signature === signature) return;
+      plot.dataset.signature = signature;
+      const previous = plot.querySelector('[aria-pressed=true]')?.dataset.date;
+      const focused = plot.contains(document.activeElement);
+      const scroll = plot.querySelector('.daily-scroll')?.scrollLeft;
+      plot.innerHTML = `
         <h3>${t('usageDaily')}</h3>
-        <svg viewBox="0 0 ${w} 220" width="100%" height="220">
+        <div class="daily-scroll"><svg style="min-width:${w}px" viewBox="0 0 ${w} 220" width="100%" height="220">
           <g class="grid">${grid}</g>
           ${bars}
-        </svg>
+        </svg></div>
+        <output class="day-detail"></output>
         <div class="bar-key">${ids.map(id=>`<span><i style="background:${colors[id]}"></i>${esc(names[id])}</span>`).join('')}</div>
       `;
+      const days = [...plot.querySelectorAll('[data-day]')];
+      const strip = plot.querySelector('.daily-scroll');
+      strip.scrollLeft = scroll ?? strip.scrollWidth;
+      function pick(day) {
+        const r = series[day.dataset.day];
+        days.forEach(el => el.setAttribute('aria-pressed', String(el === day)));
+        plot.querySelector('output').textContent = [r.label, ...ids.map(id =>
+          names[id] + ' ' + (r[id] || 0).toLocaleString())].join('   ·   ');
+      }
+      for (const day of days) {
+        day.onclick = day.onfocus = () => pick(day);
+        day.onkeydown = e => {
+          if (['Enter', ' '].includes(e.key)) { e.preventDefault(); pick(day); }
+          if (['ArrowLeft','ArrowRight'].includes(e.key)) {
+            e.preventDefault();
+            days[Number(day.dataset.day)+(e.key==='ArrowLeft'?-1:1)]?.focus();
+          }
+        };
+      }
+      const selected = days.find(day => day.dataset.date === previous) || days.at(-1);
+      pick(selected);
+      if (focused) selected.focus({preventScroll:true});
     } catch {
       if (request !== usageRequest) return;
       $('usageCharts').hidden = true;

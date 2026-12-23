@@ -82,15 +82,19 @@ window.ThreeSunScene = function(ctx) {
       x+=dx*remaining/d;y+=dy*remaining/d;
       n++;px[n]=x;py[n]=y;remaining=stride;
     }
-    // Stop the fan before a projected U-turn can fold it over itself.
-    let bend=0;
+    // Ease the visible length down as the path turns. A hard angle cutoff
+    // used to collapse the entire fan in one frame at a close pass.
+    let bend=0, extent=1;
     for(let i=2;i<=n;i++){
       const ax=px[i-1]-px[i-2],ay=py[i-1]-py[i-2];
       const bx=px[i]-px[i-1],by=py[i]-py[i-1];
       bend+=Math.abs(Math.atan2(ax*by-ay*bx,ax*bx+ay*by));
-      if(bend>1.8){n=i-1;break;}
+      const u=clamp((bend-.75)/1.45);
+      extent+=1-u*u*(3-2*u);
+      if(u===1) break;
     }
     if(n<2)return;
+    n=Math.min(n,Math.max(2,Math.ceil(extent)));
     for(let i=0;i<=n;i++){
       const a=Math.max(0,i-2),b=Math.min(n,i+2);
       const dx=px[b]-px[a],dy=py[b]-py[a];
@@ -98,11 +102,12 @@ window.ThreeSunScene = function(ctx) {
       nx[i]=-dy/norm;ny[i]=dx/norm;
     }
     const phi=time*.00135+id*2.1;
-    const width=Math.min(1,n/30)*scale*(10+6*Math.min(speed,1.55));
+    const width=Math.min(1,extent/30)*scale*(11+6*Math.min(speed,1.55));
     ctx.save();
     ctx.globalCompositeOperation='lighter';
-    ctx.lineCap='round';ctx.lineJoin='round';
-    const grad=ctx.createLinearGradient(px[0],py[0],px[n],py[n]);
+    ctx.lineCap='butt';ctx.lineJoin='round';
+    // Keep the luminous tip independent of the chord to the end of a turn.
+    const grad=ctx.createRadialGradient(px[0],py[0],0,px[0],py[0],Math.max(2,extent)*stride);
     grad.addColorStop(0,'#ffffff');
     grad.addColorStop(.11,color+'de');
     grad.addColorStop(.57,color+'66');
@@ -113,7 +118,7 @@ window.ThreeSunScene = function(ctx) {
       ctx.beginPath();
       ctx.moveTo(px[0],py[0]);
       for(let i=1;i<=n;i++){
-        const u=i/n;
+        const u=clamp(i/extent);
         const fan=Math.sin(Math.PI*u)**1.25;
         const fold=Math.sin(u*6.4+phi+j*.38);
         const offset=fan*width*(strand*(.93+.24*fold)+.52*fold+.17*Math.sin(u*12-phi+j*2));
@@ -123,38 +128,62 @@ window.ThreeSunScene = function(ctx) {
       ctx.lineWidth=(j%3===0 ? .91:.59)*scale;
       ctx.stroke();
       ctx.globalAlpha=.063*opacity;
-      ctx.lineWidth=(3+j%3)*scale;
+      ctx.lineWidth=(2+j%3)*scale;
       ctx.stroke();
     }
     // The tapered glint follows the most recent bend, not a fixed direction.
-    const end=Math.min(n,Math.max(2,Math.round(26*scale/stride)));
+    const end=Math.min(n,Math.max(2,Math.round(32*scale/stride)));
     ctx.beginPath();
     ctx.moveTo(px[0],py[0]);
     for(const side of [1,-1]){
       for(let k=0;k<=end;k++){
         const i=side===1?k:end-k;
-        const r=side*scale*1.65*Math.sin(Math.PI*(i/end)**.72);
+        const r=side*scale*1.55*Math.sin(Math.PI*(i/end)**.9);
         ctx.lineTo(px[i]+nx[i]*r,py[i]+ny[i]*r);
       }
     }
     ctx.closePath();
-    ctx.globalAlpha=opacity;
-    ctx.fillStyle=grad;ctx.fill();
-    ctx.translate(px[1],py[1]);
-    ctx.rotate(Math.atan2(py[1]-py[0],px[1]-px[0]));
-    light(ctx,8*scale,0,32*scale,10*scale,[[0,color+'bf'],[.34,color+'69'],[1,color+'00']]);
+    ctx.globalAlpha=Math.min(1,opacity);
+    ctx.fillStyle='#fff';
+    ctx.fill();
+    // Lay light along the curve itself so the bloom cannot point across
+    // a hairpin while the leading edge is already exiting it.
+    for(let j=1;j<=3;j++){
+      const at=end*j/4;
+      const i=Math.floor(at), f=at-i;
+      const x=px[i]+(px[i+1]-px[i])*f, y=py[i]+(py[i+1]-py[i])*f;
+      light(ctx,x,y,14*scale,8*scale,[[0,color+'88'],[.38,color+'3c'],[1,color+'00']],
+        Math.atan2(py[i+1]-py[i],px[i+1]-px[i]));
+    }
     ctx.restore();
+    return true;
   }
 
-  function paint(x,y,r,color,clock,busy,focus,reduced) {
-    const t=reduced?0:clock*.001;
+  // No separate disc at the leading edge. A body without a drawable
+  // path still needs a visible mark, especially the fixed syzygy midpoint.
+  function glint(x,y,color,scale,opacity) {
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.scale(scale,scale);
+    ctx.globalAlpha=Math.min(1,opacity);
+    ctx.globalCompositeOperation='lighter';
+    light(ctx,0,0,18,5,[[0,color+'99'],[1,color+'00']]);
+    ctx.beginPath();
+    ctx.moveTo(-10,0);
+    for(const [a,b,c,d] of [[0,0,0,-4],[0,0,10,0],[0,0,0,4],[0,0,-10,0]])
+      ctx.quadraticCurveTo(a,b,c,d);
+    ctx.fillStyle='#fff';
+    ctx.fill();
+    ctx.restore();
+  }
+  function legend(x,y,r,color) {
     ctx.save();
     ctx.globalCompositeOperation='lighter';
-    ctx.globalAlpha=Math.min(1,.78+.06*Math.sin(t*1.1)+.13*Number(busy)+.17*Number(focus));
+    ctx.globalAlpha=.78;
     light(ctx,x,y,r*3.7,r*3.7,[[0,color+'82'],[.32,color+'25'],[1,color+'00']]);
     light(ctx,x,y,r*1.55,r*1.55,[[0,'#ffffff'],[.16,color+'ee'],[.56,color+'30'],[1,color+'00']]);
     light(ctx,x,y,r*.48,r*.48,[[0,'#ffffff'],[.26,'#fffcf6'],[1,color+'00']]);
     ctx.restore();
   }
-  return {sky,silk,paint};
+  return {sky,silk,glint,legend};
 };

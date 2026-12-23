@@ -4,7 +4,7 @@
  * Renders an authentic three-body gravitational system on HTML5 Canvas 2D:
  * - Always-night deep observatory aperture (#04060A zenith → #0A0F1A horizon)
  * - 3-layer low-contrast parallax starfield & faint offscreen galactic dust band
- * - Incandescent 4–9px stellar cores with hue living solely in volumetric halos & trails
+ * - Tapered luminous trails with separate hit targets
  * - 720-pt adaptive ring-buffer calligraphic trails (batched polyline bands, zero beads)
  *   with clamped speed-modulated slingshot flare
  * - Quiet 7px barycenter ⊕ and neutral 1/r² pairwise gravitational tension filaments
@@ -299,7 +299,7 @@
       const arrivalRipples = [];
 
       // Caches
-      const haloCache = new Map();
+
       const backdropCache = { canvas: null, w: 0, h: 0 };
       const nodeButtons = {};
       const nodeSizes = {};
@@ -511,30 +511,6 @@
         return off;
       }
 
-      // Cached wide atmospheric halo sprite (~14x core); hue lives here, never in the core
-      function getHaloSprite(color) {
-        if (haloCache.has(color)) return haloCache.get(color);
-        const size = 256;
-        const half = size / 2;
-        const sprite = document.createElement('canvas');
-        sprite.width = sprite.height = size;
-        const c = sprite.getContext('2d');
-        const col = parseHex(color);
-
-        const g = c.createRadialGradient(half, half, 0, half, half, half);
-        g.addColorStop(0.00, rgba(col, 0.46));
-        g.addColorStop(0.14, rgba(col, 0.28));
-        g.addColorStop(0.32, rgba(col, 0.12));
-        g.addColorStop(0.58, rgba(col, 0.036));
-        g.addColorStop(0.84, rgba(col, 0.009));
-        g.addColorStop(1.00, rgba(col, 0));
-        c.fillStyle = g;
-        c.fillRect(0, 0, size, size);
-
-        haloCache.set(color, sprite);
-        return sprite;
-      }
-
       function drawStarfield(w, h) {
         const tSec = clock * 0.001;
         for (let i = 0; i < stars.length; i++) {
@@ -713,7 +689,8 @@
           const b = physics.bodies[id];
           // Limit the visible path in screen space, independent of sampling speed.
           const count = options.standalone ? b.trailCount : Math.min(360, b.trailCount);
-          if (count < 3) continue;
+          const head=project(b.pos,w,h);
+          const scale=Math.min(1.45,w/1300,h/405);
 
           const m = models[id];
           const col = parseHex(m.color);
@@ -731,7 +708,10 @@
 
           let first = 0;
           while(first<count && b.trailTime[(start+first)%TRAIL_CAP]<cutoff) first++;
-          if(count-first<3)continue;
+          if(count-first<3){
+            scene.glint(head.x,head.y,m.color,scale,focusMult);
+            continue;
+          }
           if (!options.standalone) {
             const stable = physics.getRegime() === 'stable';
             const budget = Math.min(fieldWidth * (stable ? 1.18 : .87), h * (stable ? 2.25 : 1.65));
@@ -779,10 +759,10 @@
             }
           }
 
-          const head=project(b.pos,w,h);
-          scene.silk(projX,projY,first,count-1,head,m.color,bIdx,
-            Math.hypot(...b.vel), Math.min(1.45,w/1300,h/405),
+          const hasTip=scene.silk(projX,projY,first,count-1,head,m.color,bIdx,
+            Math.hypot(...b.vel), scale,
             reducedMotion ? 0 : clock,focusMult);
+          if(!hasTip) scene.glint(head.x,head.y,m.color,scale,focusMult);
           // Pass 2: Clamped speed-modulated slingshot flare (alpha <= 0.55, width <= 2.4px)
           const flareStart = first + Math.floor((count - first) * 0.32);
           let runStart = -1;
@@ -1011,65 +991,9 @@
         ctx.restore();
       }
 
-      // Incandescent 4–9px star core + tight 3x bloom + wide 14x cached halo
-      function drawStar(p, nodeData) {
-        const m = models[p.id];
-        const focus = activeFocusId();
-        const isFocused = !focus || focus === p.id;
-        const focusMult = isFocused ? 1.0 : 0.35;
-
-        const quotaFrac = typeof nodeData?.remaining_pct === 'number'
-          ? Math.max(0.18, Math.min(1, nodeData.remaining_pct / 100))
-          : 0.75;
-        const isWorking = !!(nodeData?.active);
-        const depthDim = p.z > 0.4 ? Math.max(0.65, 1 - (p.z - 0.4) * 0.14) : 1.0;
-
-        // Breathing corona for active bodies (~0.6Hz, 0.9 <-> 1.1 scale + subtle luminance lift)
-        const breathPhase = (reducedMotion ? 0 : clock) * 0.0011 + (p.id === 'executor' ? 1.8 : p.id === 'advisor' ? 3.2 : 0);
-        const breathWave = Math.sin(breathPhase); // -1..1
-        const haloBreathScale = isWorking ? (1.0 + 0.12 * breathWave) : (1.0 + 0.025 * breathWave);
-        const lumLift = isWorking ? (0.10 + 0.08 * (0.5 + 0.5 * breathWave)) : 0;
-
-        const col = parseHex(m.color);
-        const coreCol = parseHex(m.core);
-
-        // 1. Wide faint halo (~14x core, cached sprite)
-        const halo = getHaloSprite(m.color);
-        const haloR = p.coreR * 13.5 * haloBreathScale * (0.82 + 0.22 * quotaFrac);
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = Math.min(1, (0.68 + lumLift) * depthDim * focusMult);
-        ctx.drawImage(halo, p.x - haloR, p.y - haloR, haloR * 2, haloR * 2);
-
-        // 2. Tight bloom (~3.2x core) bridging halo hue into incandescent core
-        const bloomR = p.coreR * 3.2 * (isWorking ? (1.0 + 0.08 * breathWave) : 1.0);
-        const bg = ctx.createRadialGradient(p.x, p.y, p.coreR * 0.35, p.x, p.y, bloomR);
-        bg.addColorStop(0, rgba(coreCol, (0.78 + lumLift) * depthDim * focusMult));
-        bg.addColorStop(0.45, rgba(col, (0.38 + lumLift * 0.6) * depthDim * focusMult));
-        bg.addColorStop(1, rgba(col, 0));
-        ctx.fillStyle = bg;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, bloomR, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 3. Active expanding breathing hairline ring (subtle, guarantees crisp motion even with 0 links)
-        if (isWorking && !reducedMotion) {
-          const pCycle = (clock / 2200 + (p.id === 'executor' ? 0.35 : 0)) % 1;
-          const ringR = p.coreR * (1.8 + pCycle * 4.4);
-          const ringAlpha = (1 - pCycle) * (1 - pCycle) * 0.42 * focusMult;
-          ctx.strokeStyle = rgba(col, ringAlpha);
-          ctx.lineWidth = 0.9;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, ringR, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-        ctx.restore();
-
-        // Retain the telemetry core radius and use the same photosphere as the dashboard.
-        scene.paint(p.x,p.y,p.coreR,m.color,clock+BODY_IDS.indexOf(p.id)*2260,
-          isWorking,focus===p.id,reducedMotion);
-
-        // 5. Diagnostic ring ONLY when pressure is warning/critical or star is actively selected
+      function drawDiagnosticRing(p, nodeData) {
+        // The trail already includes the luminous tip in both views.
+        // Keep the diagnostic ring for selection and pressure warnings.
         if (selected === p.id || ['warning', 'critical'].includes(nodeData?.pressure)) {
           const ringCol = nodeData?.pressure === 'critical'
             ? [255, 107, 94] // --signal #FF6B5E
@@ -1354,7 +1278,7 @@
           if(icon.dataset.color===color)return;
           icon.dataset.color=color;
           icon.getContext('2d').clearRect(0,0,88,88);
-          renderer.paint(44,44,17,color,0,false,false,true);
+          renderer.legend(44,44,17,color);
         });
       }
       updateIcons();
@@ -1557,8 +1481,8 @@
           const reach=radius*(5+flash);
           ctx.globalAlpha=Math.min(1,.74+.12*Math.sin(t*.88+i*2.1)+.12*z+.28*highlight+.38*flash);
           const aura=ctx.createRadialGradient(0,0,0,0,0,reach);
-          aura.addColorStop(0,color+'21');
-          aura.addColorStop(.25,color+'0e');
+          aura.addColorStop(0,color+'10');
+          aura.addColorStop(.25,color+'09');
           aura.addColorStop(.55,color+'06');
           aura.addColorStop(1,color+'00');
           ctx.fillStyle=aura;
@@ -1571,8 +1495,6 @@
             ctx.stroke();
           }
           ctx.restore();
-          const still=physics.getRegime()==='syzygy' && id==='advisor';
-          scene.paint(x,y,radius*(still ? .82 : .44),color,t*1000+i*2260,busy,highlight+flash,reducedMotion);
           return {id,x,y,r:Math.max(34,radius+8),coreR:radius,z,nodeData:n};
         });
         syncFocusAttr();
@@ -1633,7 +1555,7 @@
           const p = projectedStars[i];
           const fMult = !focus || focus === p.id ? 1.0 : 0.35;
           drawSessionMoons(p, p.nodeData, w, h, 'back', fMult);
-          drawStar(p, p.nodeData);
+          drawDiagnosticRing(p, p.nodeData);
           drawSessionMoons(p, p.nodeData, w, h, 'front', fMult);
         }
 
@@ -1948,11 +1870,12 @@
         return !root.isConnected || document.hidden || !isInView || stage.clientWidth === 0 || stage.clientHeight === 0;
       }
 
+      let playbackRate = options.standalone ? .82 : .68;
       function targetFrameMs() {
         if (!options.standalone && reducedMotion && previewStart===null && !pulse && !pending.length) return 1000;
         if (!options.standalone) return windowFocused ? 16 : 50;
         if (drag || Math.abs(velocity) + Math.abs(tiltVelocity) > 0.00002 || Math.abs(targetZoom - zoom) > 0.002) return 16;
-        if (windowFocused) return 22;
+        if (windowFocused) return 16;
         return 220;
       }
 
@@ -2030,7 +1953,8 @@
           }
           if (physics && (options.standalone || !reducedMotion)) {
             const speed=options.standalone ? .82 : hoveredId ? .12 : .68;
-            physics.step(simDt*speed, {reducedMotion});
+            playbackRate += (speed-playbackRate)*(1-Math.exp(-simDt*8));
+            physics.step(simDt*playbackRate, {reducedMotion});
           }
           dirty = true;
         }

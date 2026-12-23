@@ -281,6 +281,17 @@ label { display:block; font-size:13px; color:var(--ink-2); margin-top:9px }
 .side-quotas { grid-template-columns:1fr }
 .readout { display:flex; align-items:center; gap:8px; padding-block:16px; border-top:1px solid var(--line) }
 .readout-body { flex:1 }
+.readout-source { display:flex; justify-content:space-between; gap:6px; width:100%; color:var(--ink-2); font:11px/1.5 var(--ui) }
+.readout-source span:first-child { white-space:nowrap }
+.readout-source span:last-child { text-align:right; overflow-wrap:normal; text-wrap:balance }
+@media(min-width:761px) {
+  .orbit-standalone .readout { flex-wrap:wrap; padding-block:11px }
+  .readout-source { flex-basis:100% }
+}
+@media(max-width:760px) {
+  .readout-source { flex-direction:column; align-items:center; gap:0 }
+  .readout-source span:last-child { text-align:center }
+}
 .readout-stats { margin-top:6px }
 .readout-stats > div { display:flex; justify-content:space-between; gap:6px }
 .readout-stats dd { font-size:11px }
@@ -385,7 +396,7 @@ label { display:block; font-size:13px; color:var(--ink-2); margin-top:9px }
 /* Home: fixed sight lines, independent of the free-orbit camera. */
 /* Three Suns: keep the roster still while the bodies move. */
 #orbitMount { height:clamp(430px,53vh,720px); container-type:size; background:#04060a }
-#orbitMount .orbit-stage { background:linear-gradient(90deg,#050914 0%,#050914cc 21%,transparent 52%),radial-gradient(ellipse at 55% 32%,#30488450,transparent 55%),linear-gradient(150deg,#05163742,#25112c35 65%,#090e18a0),url('/limb.webp') center/100% 100% no-repeat }
+#orbitMount .orbit-stage { background:#060a14 }
 #orbitMount canvas { cursor:default; touch-action:pan-y }
 #orbitMount .orbit-header { left:var(--gutter); top:15%; color:#f3f6ff }
 #orbitMount .orbit-era-pill { display:grid; gap:13px }
@@ -562,3 +573,90 @@ label { display:block; font-size:13px; color:var(--ink-2); margin-top:9px }
 #relayPreview[aria-pressed=true]::before {content:'■'}
 #relayPreview:hover,#relayPreview:focus-visible {background:#16304b; border-color:#91cdf7}
 html[lang^=en] #relayPreview {left:calc(var(--gutter) + 220px)}
+
+#orbitMount .sky-controls { inset:auto var(--gutter) calc(8% - 9px) auto; gap:12px; color:#dfeaff }
+#orbitMount .sky-controls .orbit-regime-group { background:#070f1b99; border:1px solid #a5c7ff30; border-radius:20px }
+#orbitMount .sky-controls button { color:#adbed6; border-radius:18px; font:500 12px/1.5 var(--ui) }
+#orbitMount .sky-controls [aria-pressed=true] { color:#fff; background:#95c8ff30 }
+#orbitMount .sky-controls .orbit-tools button:not([data-action=reset]) { display:none }
+#orbitMount canvas { cursor:grab }
+@media(max-width:760px) {
+  #orbitMount .sky-controls { bottom:17%; right:12px }
+  #orbitMount .sky-controls .orbit-tools { display:none }
+  #orbitMount .sky-controls button { padding:4px 6px; font-size:11px }
+}
+
+#orbitMount .sky-label, #orbitMount .sky-label::before, #orbitMount .sky-label b {
+  transition:color .22s, background-color .22s, box-shadow .22s, transform .22s;
+}
+#orbitMount .sky-label[data-transfer=send]::before { transform:scale(1.45); box-shadow:0 0 14px var(--star) }
+#orbitMount .sky-label[data-transfer=receive]::before { box-shadow:0 0 0 3px #07101e,0 0 0 4px var(--star) }
+#orbitMount .sky-label:is([data-transfer=send],[data-transfer=receive]) b,
+#orbitMount[data-focus=hub] #sky-hub b,
+#orbitMount[data-focus=executor] #sky-executor b,
+#orbitMount[data-focus=advisor] #sky-advisor b { color:var(--star) }
+#orbitMount #skyKey b { font-weight:600 }
+@media (prefers-reduced-motion:reduce) {
+  #orbitMount .sky-label, #orbitMount .sky-label::before, #orbitMount .sky-label b { transition:none }
+}
+
+@media(max-width:600px) {
+  #orbitMount { height:clamp(455px,60svh,570px) }
+  #orbitMount .orbit-header { top:5%; left:16px }
+  #orbitMount .orbit-era-pill { gap:4px }
+  #orbitMount .orbit-era-pill::before { display:none }
+  #orbitMount #skyTitle { font-size:26px }
+  #orbitMount #skyCount { font-size:12px }
+  #orbitMount .orbit-sync { top:76cqh; left:0; font-size:10px; padding:0; background:none; border:0 }
+  #orbitMount #sky-hub,#orbitMount #sky-executor,#orbitMount #sky-advisor {
+    top:65%; width:32%; padding:3px 0; height:12%; display:grid; grid-template-columns:auto auto;
+    justify-content:center; align-content:center; gap:2px 7px; text-align:center;
+  }
+  #orbitMount #sky-hub { left:2% }
+  #orbitMount #sky-executor { left:34% }
+  #orbitMount #sky-advisor { left:66% }
+  #orbitMount .sky-label b { font-size:14px }
+  #orbitMount .sky-label span { grid-column:1/-1; margin:0; font-size:11px }
+  #orbitMount .sky-controls { bottom:14%; right:12px }
+  #orbitMount #skyKey { bottom:5%; padding:4px 0; border:none; background:none; font-size:12px }
+  #orbitMount #relayPreview { bottom:4.5%; left:auto; right:16px }
+}
+
+#orbitMount .sky-label::before { display:none }
+#orbitMount .sky-label canvas {
+  position:static; width:36px; height:36px; flex:none; margin-left:-8px;
+  mask-image:radial-gradient(circle,#000 39%,transparent 71%);
+  pointer-events:none; transition:filter .25s,transform .25s;
+}
+#orbitMount .sky-label { gap:8px }
+#orbitMount .sky-label:is(:hover,[data-transfer=send],[data-transfer=receive]) canvas {
+  filter:brightness(1.2); transform:scale(1.12)
+}
+#orbitMount .sky-label b { font-weight:500; font-size:15px }
+#orbitMount .sky-label span { color:#a9b9d0; font-size:12px }
+#orbitMount .orbit-sync { color:#93a5be }
+#orbitMount .sky-controls .orbit-regime-group { border-color:#b3ccff21; background:#0c162699 }
+#orbitMount .sky-controls [aria-pressed=true] { background:#9bc5ff1f; color:#f3f7ff }
+#orbitMount #relayPreview { border-color:#b8d7ff40; background:#13213880; font-weight:500 }
+@media(min-width:900px) {
+  #orbitMount { height:clamp(400px,53vh,645px) }
+  #orbitMount .orbit-header { top:10% }
+  #orbitMount .sky-label { width:clamp(198px,17vw,250px) }
+  #orbitMount .orbit-era-pill::before { text-transform:uppercase; font-size:10px; letter-spacing:.2em; color:#92aac9 }
+  #skyTitle { font-size:clamp(36px,3.1vw,50px); letter-spacing:.12em }
+  #skyCount { font-size:13px; font-weight:400; color:#afbdd4 }
+  #orbitMount .orbit-sync { top:62cqh }
+  #quotaGrid .quota-card[data-focus-star] { border-color:var(--line); border-radius:10px; background:var(--wash) }
+  #quotaGrid .quota-card[data-focus-star]:hover { border-color:var(--tone) }
+  .period[data-known=true] i { height:4px }
+  .handoff-row { border-top:0; }
+  #quotaGrid { padding-block:14px 22px }
+  #quotaGrid .quota-card[data-focus-star] { padding:16px 21px; border-color:color-mix(in srgb,var(--ink-1) 10%,transparent) }
+  .station-name { margin-bottom:8px }
+  .station-name strong { font:500 17px/1.3 var(--ui) }
+  .station-foot { margin-top:7px }
+  .period { min-height:30px }
+  .period b { font:500 18px/1.3 var(--ui) }
+  #handoffs { max-height:138px }
+  .handoff+.handoff { border-color:color-mix(in srgb,var(--ink-1) 7%,transparent) }
+}

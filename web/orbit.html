@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="/styles.css">
   <script src="/i18n.js" defer></script>
   <script src="/physics.js" defer></script>
+  <script src="/suns.js" defer></script>
   <script src="/orbit.js" defer></script>
 </head>
 <body class="orbit-standalone">
@@ -86,6 +87,8 @@
           const burn = typeof n.burn_rate_pct_per_h === 'number' ? `−${n.burn_rate_pct_per_h.toFixed(1)}%/h` : '—';
           const activity = i18n.activityLabel(n);
           const pool = i18n.quotaPool(n);
+          const source = pool ? 'agy' : n.source === 'codex_cli' ? 'Codex CLI' : '';
+          const windowLabel = [pool,i18n.quotaWindow(n)].filter(Boolean).join(' · ');
           return `
             <article class="quota-card readout" data-focus-star="${esc(n.id)}" data-pressure="${esc(n.pressure || 'normal')}" style="--card-accent:${esc(col)}" tabindex="0">
               ${ringHtml(n.remaining_pct, col, n.pressure)}
@@ -98,9 +101,9 @@
                 <dl class="readout-stats">
                   <div><dt>${t(activity ? 'agyActivity' : 'burnRate')}</dt><dd>${esc(activity || burn)}</dd></div>
                   <div><dt>${t('satellites')}</dt><dd>${esc(i18n.sessionCount(n))}</dd></div>
-                  ${pool ? `<div class="wide"><dt>agy</dt><dd>${esc(pool)} · ${esc(i18n.quotaWindow(n))}</dd></div>` : ''}
                 </dl>
               </div>
+              ${source ? `<div class="readout-source"><span>${source}</span><span>${esc(windowLabel)}</span></div>` : ''}
             </article>
           `;
         }).join('');

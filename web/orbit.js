@@ -226,20 +226,25 @@
       if (options.standalone && hintEl) setTimeout(() => { hintEl.dataset.dismissed = '1'; }, 6500);
       const stage = $('.orbit-stage');
       if (!options.standalone) {
-        $('.orbit-toolbar').hidden = true;
+        $('.orbit-toolbar').classList.add('sky-controls');
         eraPill.innerHTML = '<strong id="skyTitle"></strong><span id="skyCount"></span>';
         const key = document.createElement('div');
         key.id = 'skyKey';
+        key.setAttribute('role','status');
+        key.setAttribute('aria-atomic','true');
         stage.append(key);
         for (const id of BODY_IDS) {
           const pin = document.createElement('button');
           pin.type = 'button';
           pin.id = 'sky-' + id;
           pin.className = 'sky-label';
-          pin.innerHTML = '<b></b><span></span>';
+          pin.innerHTML = '<canvas aria-hidden="true" width="88" height="88"></canvas><b></b><span></span>';
           pin.onclick = () => choose(id);
-          pin.onmouseenter = () => { externalHighlightId=id; dirty=true; };
-          pin.onmouseleave = () => { externalHighlightId=null; dirty=true; };
+          pin.onmouseenter = pin.onfocus = () => { externalHighlightId=id; invalidate(); };
+          pin.onmouseleave = pin.onblur = () => {
+            if(externalHighlightId===id) externalHighlightId=null;
+            invalidate();
+          };
           stage.append(pin);
         }
       }
@@ -256,8 +261,9 @@
       let paused = false;
 
       // 3D Observatory camera state
-      let yaw = -0.34;
-      let pitch = 0.34;
+      let cameraGoal=null;
+      let yaw = options.standalone ? -.34 : 1.1;
+      let pitch = options.standalone ? .34 : .5;
       let zoom = 1.0;
       let targetZoom = 1.0;
       let panX = 0;
@@ -278,6 +284,7 @@
 
       let sinYaw = 0, cosYaw = 1, sinPitch = 0, cosPitch = 1, baseScale = 1;
       let projectedStars = [];
+      let pointerPosition=null;
 
       // Single-photon handoff & arrival ripple state
       const LINK_DEFS = [
@@ -337,11 +344,41 @@
         cosYaw = Math.cos(yaw);
         sinPitch = Math.sin(pitch);
         cosPitch = Math.cos(pitch);
+        if (!options.standalone) {
+          // Share the 3D projection with the observatory. Reserve the left roster
+          // and fit the entire figure-eight, not just the current three positions.
+          const compact = w<=600;
+          const centerY = h*.41;
+          const extentY = h*(compact ? .205 : .345);
+          const left = compact ? 0 : Math.max(202,w*.25);
+          fieldWidth = Math.max(60,w-left);
+          panX = left;
+          panY = centerY-h*.49;
+          const cutoff=physics.trailCutoff();
+          const stable = physics.getRegime()==='stable';
+          baseScale = 9*Math.min(fieldWidth/3.65, h/(stable ? 2 : 1.75));
+          let fit = 1;
+          for(const id of BODY_IDS){
+            const b=physics.bodies[id];
+            for(let j=1;j<=Math.min(360,b.trailCount);j+=4){
+              const k=(b.trailHead+TRAIL_CAP-j)%TRAIL_CAP;
+              if(b.trailTime[k]<cutoff) break;
+              projectInto(b.trailX[k],b.trailY[k],b.trailZ[k],w,h,0);
+              fit=Math.min(fit,fieldWidth*.48/Math.max(1,Math.abs(projX[0]-left-fieldWidth/2)),
+                extentY/Math.max(1,Math.abs(projY[0]-centerY)));
+            }
+            const p=project(getBodyPos(id),w,h);
+            fit=Math.min(fit,(fieldWidth*.46-12)/Math.max(1,Math.abs(p.x-left-fieldWidth/2)),
+              (extentY-17)/Math.max(1,Math.abs(p.y-centerY)));
+          }
+          framing = fit<framing ? fit : framing+(fit-framing)*(stable ? .018 : .008);
+          baseScale*=framing;
+          return;
+        }
         // Scale orbits to fill ~65% of sky height, leaving vast breathing room around the edges
         // Keep the projected system and its labels clear of the standalone telemetry rail.
         fieldWidth = options.standalone && innerWidth > 760 && innerHeight > 520 ? w - 250 : w;
-        const wide = !options.standalone && physics?.getRegime() === 'stable';
-        baseScale = Math.min(fieldWidth / 4.25, h / (wide ? 2.45 : 3.9)) * 9.0;
+        baseScale = Math.min(fieldWidth / 4.25, h / 3.9) * 9.0;
         // Ease back after close passes. Compute the fit before applying manual zoom.
         let fit = 1;
         for (const id of BODY_IDS) {
@@ -627,7 +664,7 @@
         ctx.lineWidth = 0.75;
         for (let i = 0; i < pairs.length; i++) {
           const pair = pairs[i];
-          if (pair.tension <= 0.015) continue;
+          if (pair.tension <= 0.015 || linkActive(pair.a,pair.b) || linkActive(pair.b,pair.a)) continue;
           const focusMult = !focus || focus === pair.a || focus === pair.b ? 1.0 : 0.35;
           const alpha = Math.min(0.28, pair.tension * 0.28) * focusMult * (options.standalone || focus ? 1 : .26);
           if (alpha <= 0.008) continue;
@@ -641,6 +678,7 @@
         }
 
         // 2. Barycenter ⊕: 7px arms (3.5px radius), 1px, ink at 18% alpha, no glow, never animates
+        if(physics.getRegime()==='syzygy'){ctx.restore();return;}
         const bc = project(physics.getBarycenter(), w, h);
         const bx = Math.round(bc.x) + 0.5;
         const by = Math.round(bc.y) + 0.5;
@@ -662,7 +700,8 @@
       function drawOrbitalTrails(w, h) {
         if (!physics) return;
         const focus = activeFocusId();
-        const BANDS = 10;
+        const BANDS = options.standalone ? 10 : 24;
+        const cutoff=physics.trailCutoff();
 
         ctx.save();
         ctx.lineJoin = 'round';
@@ -673,7 +712,7 @@
           const id = BODY_IDS[bIdx];
           const b = physics.bodies[id];
           // Limit the visible path in screen space, independent of sampling speed.
-          const count = options.standalone ? b.trailCount : Math.min(230, b.trailCount);
+          const count = options.standalone ? b.trailCount : Math.min(360, b.trailCount);
           if (count < 3) continue;
 
           const m = models[id];
@@ -691,11 +730,13 @@
           }
 
           let first = 0;
+          while(first<count && b.trailTime[(start+first)%TRAIL_CAP]<cutoff) first++;
+          if(count-first<3)continue;
           if (!options.standalone) {
             const stable = physics.getRegime() === 'stable';
-            const budget = Math.min(fieldWidth * .34, h * (stable ? .91 : .62));
+            const budget = Math.min(fieldWidth * (stable ? 1.18 : .87), h * (stable ? 2.25 : 1.65));
             let used = 0;
-            for (let i = count - 1; i > 0; i--) {
+            for (let i = count - 1; i > first; i--) {
               const dx = projX[i] - projX[i - 1], dy = projY[i] - projY[i - 1];
               const distance = Math.hypot(dx, dy);
               // A tight turn consumes more of the budget than a smooth sweep.
@@ -718,21 +759,30 @@
             const frac = (band + 0.65) / BANDS;
             const midIdx = (i0 + i1) >> 1;
             const zDim = projZ[midIdx] > 0.5 ? Math.max(0.62, 1 - (projZ[midIdx] - 0.5) * 0.16) : 1.0;
-            const alpha = Math.min(0.88, Math.pow(frac, 1.85) * 0.76 * zDim * focusMult);
+            const alpha = Math.min(.94, Math.pow(frac, options.standalone ? 1.75 : 1.24) * (options.standalone ? .76 : .90) * zDim * focusMult);
             if (alpha < 0.012) continue;
 
             const width = 0.32 + Math.pow(frac, 1.35) * 1.30; // 0.32 -> 1.62px
             const bandRgb = frac > 0.86 ? mixRgb(col, coreCol, 0.32) : col;
             ctx.strokeStyle = rgba(bandRgb, alpha);
-            ctx.lineWidth = width;
+            ctx.lineWidth = options.standalone ? width*.72 : .82;
             ctx.beginPath();
             ctx.moveTo(projX[i0], projY[i0]);
             for (let i = i0 + 1; i <= i1; i++) {
               ctx.lineTo(projX[i], projY[i]);
             }
             ctx.stroke();
+            if (!options.standalone && frac>.35) {
+              ctx.strokeStyle=rgba(col,.095*frac**3*focusMult);
+              ctx.lineWidth=width*3.8;
+              ctx.stroke();
+            }
           }
 
+          const head=project(b.pos,w,h);
+          scene.silk(projX,projY,first,count-1,head,m.color,bIdx,
+            Math.hypot(...b.vel), Math.min(1.45,w/1300,h/405),
+            reducedMotion ? 0 : clock,focusMult);
           // Pass 2: Clamped speed-modulated slingshot flare (alpha <= 0.55, width <= 2.4px)
           const flareStart = first + Math.floor((count - first) * 0.32);
           let runStart = -1;
@@ -741,7 +791,7 @@
             if (runStart < 0 || endIdx <= runStart) return;
             const ageFrac = ((endIdx - first) / (count - first));
             const spdNorm = Math.min(1, Math.max(0, (runMaxSpd - 1.05) / 1.05));
-            const flareAlpha = Math.min(0.52, spdNorm * ageFrac * 0.48 * focusMult);
+            const flareAlpha = Math.min(.23, spdNorm * ageFrac * .22 * focusMult);
             const flareWidth = Math.min(2.35, 1.15 + spdNorm * 1.15);
             if (flareAlpha > 0.02) {
               ctx.strokeStyle = rgba(mixRgb(col, coreCol, 0.55), flareAlpha);
@@ -773,7 +823,7 @@
 
       function linkActive(src, tgt) {
         if (offline || !state?.links) return false;
-        return state.links.some(l => l.source === src && l.target === tgt && l.active);
+        return state.links.some(l => l.source === src && l.target === tgt && l.active && !l.previous);
       }
 
       function getArcControl(srcId, tgtId, lift) {
@@ -810,7 +860,7 @@
           const prevCycle = photonCycleLast[def.key];
 
           // Trigger arrival ripple once when photon completes flight
-          if (prevCycle !== undefined && fracInCycle >= travelFrac && prevCycle < cycleNum + 0.5) {
+          if (!reducedMotion && prevCycle !== undefined && fracInCycle >= travelFrac && prevCycle < cycleNum + 0.5) {
             photonCycleLast[def.key] = cycleNum + 0.5;
             arrivalRipples.push({
               targetId: def.tgt,
@@ -822,7 +872,7 @@
             photonCycleLast[def.key] = cycleNum;
           }
 
-          if (fracInCycle >= travelFrac) continue;
+
           const u = fracInCycle / travelFrac;
           // Smooth ease-in-out flight along arc
           const eased = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
@@ -833,6 +883,16 @@
           const srcCol = parseHex(models[def.src].color);
           const srcCore = parseHex(models[def.src].core);
 
+          // Sample in world space so the guide and wake coincide under perspective.
+          ctx.strokeStyle=rgba(srcCol,.22);
+          ctx.lineWidth=.9;
+          ctx.beginPath();
+          for(let k=0;k<=36;k++){
+            const pt=project(bezier3(a,ctrl,b,k/36),w,h);
+            ctx.lineTo(pt.x,pt.y);
+          }
+          ctx.stroke();
+          if (fracInCycle >= travelFrac || reducedMotion) continue;
           // Short delicate wake in source hue
           const wakeSteps = 10;
           ctx.lineCap = 'round';
@@ -965,7 +1025,7 @@
         const depthDim = p.z > 0.4 ? Math.max(0.65, 1 - (p.z - 0.4) * 0.14) : 1.0;
 
         // Breathing corona for active bodies (~0.6Hz, 0.9 <-> 1.1 scale + subtle luminance lift)
-        const breathPhase = clock * 0.00377 + (p.id === 'executor' ? 1.8 : p.id === 'advisor' ? 3.2 : 0);
+        const breathPhase = (reducedMotion ? 0 : clock) * 0.0011 + (p.id === 'executor' ? 1.8 : p.id === 'advisor' ? 3.2 : 0);
         const breathWave = Math.sin(breathPhase); // -1..1
         const haloBreathScale = isWorking ? (1.0 + 0.12 * breathWave) : (1.0 + 0.025 * breathWave);
         const lumLift = isWorking ? (0.10 + 0.08 * (0.5 + 0.5 * breathWave)) : 0;
@@ -993,7 +1053,7 @@
         ctx.fill();
 
         // 3. Active expanding breathing hairline ring (subtle, guarantees crisp motion even with 0 links)
-        if (isWorking) {
+        if (isWorking && !reducedMotion) {
           const pCycle = (clock / 2200 + (p.id === 'executor' ? 0.35 : 0)) % 1;
           const ringR = p.coreR * (1.8 + pCycle * 4.4);
           const ringAlpha = (1 - pCycle) * (1 - pCycle) * 0.42 * focusMult;
@@ -1005,16 +1065,9 @@
         }
         ctx.restore();
 
-        // 4. Crisp near-white core (4–9px CSS at zoom 1; hue < 15% chroma)
-        const cg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.coreR);
-        cg.addColorStop(0, rgba([255, 255, 255], 0.98 * depthDim * focusMult));
-        cg.addColorStop(0.62, rgba(coreCol, 0.96 * depthDim * focusMult));
-        cg.addColorStop(0.88, rgba(mixRgb(coreCol, col, 0.45), 0.72 * depthDim * focusMult));
-        cg.addColorStop(1, rgba(col, 0));
-        ctx.fillStyle = cg;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.coreR, 0, Math.PI * 2);
-        ctx.fill();
+        // Retain the telemetry core radius and use the same photosphere as the dashboard.
+        scene.paint(p.x,p.y,p.coreR,m.color,clock+BODY_IDS.indexOf(p.id)*2260,
+          isWorking,focus===p.id,reducedMotion);
 
         // 5. Diagnostic ring ONLY when pressure is warning/critical or star is actively selected
         if (selected === p.id || ['warning', 'critical'].includes(nodeData?.pressure)) {
@@ -1189,8 +1242,8 @@
         eraMetric.textContent = `· ${m.minDistance.toFixed(2)} AU · λ ${m.chaosIndex.toFixed(2)}`;
       }
 
-      // Home uses a choreographed figure eight. Standalone retains the physics simulation.
-      const scene = options.standalone ? null : window.ThreeSunScene(ctx);
+      // Both views share the physics engine. The dashboard keeps identities in the roster.
+      const scene = window.ThreeSunScene(ctx);
 
       // Stable pair geometry. Packet identity and colour come from the sender.
       const pairs = [[1,0,-1],[0,2,-1],[1,2,1]];
@@ -1211,6 +1264,12 @@
           next.set(key,[from,to]);
         }
         // Polling an unchanged state must not replay a message. Coalesce bursts by direction.
+        if((!state && !snapshot.is_demo) || document.hidden || reducedMotion) {
+          pending=[];
+          pulse=null;
+          visibleLinks=next;
+          return;
+        }
         const routes=[...next.values()];
         pending=pending.filter(([a,b])=>routes.some(([i,j])=>a===i && b===j));
         for (const [key,[a,b]] of next) {
@@ -1252,6 +1311,7 @@
 
       function finishPreview(delay) {
         previewStart=null;
+        heldRoute=null;
         resumeAt=clock+delay;
         relayLabel();
       }
@@ -1282,41 +1342,120 @@
         ctx.restore();
       }
 
+      // Keep a readable sender and receiver even while the two projected discs coincide.
+      const roster=options.standalone ? [] : BODY_IDS.map(id=>$('#sky-'+id));
+      const icons=roster.map(pin=>{
+        const icon=pin.querySelector('canvas');
+        return {icon,renderer:window.ThreeSunScene(icon.getContext('2d'))};
+      });
+      function updateIcons(){
+        icons.forEach(({icon,renderer},i)=>{
+          const color=models[BODY_IDS[i]].color;
+          if(icon.dataset.color===color)return;
+          icon.dataset.color=color;
+          icon.getContext('2d').clearRect(0,0,88,88);
+          renderer.paint(44,44,17,color,0,false,false,true);
+        });
+      }
+      updateIcons();
+      const keyEl=$('#skyKey');
+      let lastCaption='', heldRoute=null, holdUntil=0;
+      function showRoute(signal) {
+        if (signal) {
+          heldRoute=signal.route;
+          holdUntil=clock+680;
+        } else if (clock>=holdUntil || (offline && previewStart===null)) heldRoute=null;
+        const [a,b]=heldRoute || [];
+        const cn=i18n.getLang()==='zh';
+        const src=models[BODY_IDS[a]], dst=models[BODY_IDS[b]];
+        const caption=src ? [src.provider||src.name,dst.provider||dst.name].join(' → ')
+          : cn ? '光点颜色对应发送方' : 'Light follows the sender’s color';
+        if (caption===lastCaption) return;
+        lastCaption=caption;
+        roster.forEach((el,k)=>el.dataset.transfer=k===a?'send':k===b?'receive':'');
+        if (!src) { keyEl.textContent=caption; return; }
+        const sender=document.createElement('b'), receiver=document.createElement('b');
+        sender.style.color=src.color;
+        receiver.style.color=dst.color;
+        sender.textContent=src.provider||src.name;
+        receiver.textContent=dst.provider||dst.name;
+        keyEl.replaceChildren(sender,' → ',receiver);
+      }
+
+      let arcRoute=null, arcSide=1;
       function drawChannel([i,j,side],positions,signal,focus) {
         const a=positions[i], b=positions[j];
         const dx=b.x-a.x, dy=b.y-a.y, length=Math.hypot(dx,dy);
-        const bend=side*Math.min(83,length*.19);
-        const yAt=t=>2*bend*t*(1-t);
+        if(length<=a.r+b.r+1) return;
         const [from,to]=signal?.route || [];
         const carrying=(from===i && to===j)||(from===j && to===i);
+        const back=from===j;
+        const q=carrying ? Math.max(0,Math.min(1,(signal.age-launch)/flight)) : 0;
+        const travel=q-.068*Math.sin(2*Math.PI*q);
+        const release=carrying ? Math.max(0,(signal.age-launch-flight)/afterglow) : 0;
+        const power=carrying ? Math.min(1,signal.age/launch)*(1-release)**2 : 0;
+        const selected=Math.max(a.focus,b.focus);
+        // Fixed ends. A travelling transverse wave trails the packet, then decays.
+        const drift=a.t*.67+i*2+j;
+        // Choose the free side once per flight. A smooth detour keeps the
+        // moving third star from flipping the arc from one side to the other.
+        const c=positions[3-i-j];
+        const along=((c.x-a.x)*dx+(c.y-a.y)*dy)/(length*length);
+        const normal=((c.y-a.y)*dx-(c.x-a.x)*dy)/length;
+        if(arcRoute!==signal.route) {
+          arcRoute=signal.route;
+          arcSide=along>0 && along<1 && Math.abs(normal)<90 ? (normal>0?-1:1) : side;
+        }
+        const bow=arcSide*Math.min(48,length*.108);
+        const clearance=c.r+23;
+        const detour=arcSide*Math.min(50,length*.26)*Math.exp(-((normal/clearance)**2)
+          -((along-.5)**2)*5);
+        const yAt=t=>{
+          const s=back ? 1-t : t;
+          const lag=travel-s;
+          const wave=reducedMotion ? 0 : power*Math.sin(lag*10)*Math.exp(-lag*lag*13);
+          return Math.sin(Math.PI*t)*(detour+bow*(.86+.14*Math.sin(drift)+.09*(a.z+b.z))
+            + Math.min(12,length*.04)*Math.sin(drift*.8+t*4) + wave*Math.min(14,length*.06));
+        };
         ctx.save();
         ctx.translate(a.x,a.y);
         ctx.rotate(Math.atan2(dy,dx));
-        if (!carrying && focus && focus!==BODY_IDS[i] && focus!==BODY_IDS[j]) ctx.globalAlpha=.48;
-        ctx.lineWidth=1;
+        const tintA=models[BODY_IDS[i]].color, tintB=models[BODY_IDS[j]].color;
         const track=ctx.createLinearGradient(0,0,length,0);
-        const alpha=carrying ? '86' : '58';
-        track.addColorStop(0,models[BODY_IDS[i]].color+alpha);
-        track.addColorStop(1,models[BODY_IDS[j]].color+alpha);
-        ctx.strokeStyle=offline ? '#b6c3d328' : track;
+        track.addColorStop(0,tintA);
+        track.addColorStop(.52,'#d4e5ff');
+        track.addColorStop(1,tintB);
+        ctx.strokeStyle=offline ? '#b6c3d3' : track;
+        ctx.lineCap='round';
         ctx.beginPath();
-        ctx.moveTo(0,0);
-        ctx.quadraticCurveTo(length/2,bend,length,0);
+        for(let k=0;k<=64;k++) ctx.lineTo(length*k/64,yAt(k/64));
+        ctx.globalAlpha=(focus && !selected && !carrying ? .06 : .18+.19*selected+.13*power);
+        ctx.lineWidth=.95;
         ctx.stroke();
-
+        if(carrying){
+          const light=ctx.createLinearGradient(back?length:0,0,back?0:length,0);
+          const color=models[BODY_IDS[from]].color;
+          light.addColorStop(0,color+'44');
+          light.addColorStop(travel,color);
+          light.addColorStop(Math.min(1,travel+.14),color+'00');
+          ctx.strokeStyle=light;
+          ctx.globalAlpha=.72*power;
+          ctx.lineWidth=1.4;
+          ctx.stroke();
+          ctx.globalAlpha=.07*power;
+          ctx.lineWidth=7;
+          ctx.stroke();
+        }
+        ctx.globalAlpha=1;
         if (carrying) {
           const tint=models[BODY_IDS[from]].color;
-          const back=from===j;
           const at=t=>back ? 1-t : t;
           const start=positions[from].r/length, end=1-positions[to].r/length;
-          const q=Math.max(0,Math.min(1,(signal.age-launch)/flight));
-          // A quick launch, sustained cruise and a short capture into the corona.
-          const travel=q-.068*Math.sin(2*Math.PI*q);
           const head=at(start+(end-start)*travel);
           const x=length*head, y=yAt(head);
           ctx.globalCompositeOperation='lighter';
           if (signal.age<launch) {
-            glow(x,y,34,tint,(signal.age/launch)**2);
+            glow(x,y,Math.min(31,a.r+b.r),tint,(signal.age/launch)**2);
           } else if (q<1) {
             const tail=Math.min(travel*.95,.26,132/length,2.8*(1-travel));
             const base=at(start+(end-start)*(travel-tail));
@@ -1330,26 +1469,26 @@
               const p=base+(head-base)*n/24;
               ctx.lineTo(length*p,yAt(p));
             }
-            for(const [width,alpha] of [[11,.09],[5,.23],[2.2,1]]){
+            for(const [width,alpha] of [[8,.08],[3.5,.22],[1.45,1]]){
               ctx.lineWidth=width;
               ctx.globalAlpha=alpha;
               ctx.stroke();
             }
             ctx.globalAlpha=1;
-            glow(x,y,25,tint,.95);
+            glow(x,y,16,tint,.78);
             ctx.globalCompositeOperation='source-over';
             ctx.fillStyle=tint;
             ctx.beginPath();
-            ctx.arc(x,y,6,0,Math.PI*2);
+            ctx.arc(x,y,2.7,0,Math.PI*2);
             ctx.fill();
             ctx.fillStyle='#fff';
             ctx.beginPath();
-            ctx.arc(x,y,1.85,0,Math.PI*2);
+            ctx.arc(x,y,1.25,0,Math.PI*2);
             ctx.fill();
           } else {
             const fade=(signal.age-launch-flight)/afterglow;
             const target=models[BODY_IDS[to]].color;
-            glow(x,y,44+28*fade,target,(1-fade)**2);
+            glow(x,y,Math.min(43,a.r+b.r)*(1+.55*fade),target,(1-fade)**2);
             ctx.strokeStyle=target;
             ctx.globalAlpha=.8*(1-fade)**2;
             ctx.lineWidth=2;
@@ -1363,29 +1502,68 @@
       }
       function drawChart(w, h) {
         ctx.clearRect(0,0,w,h);
-        const focus = activeFocusId();
-        const positions = scene.frame(w,h,clock,reducedMotion,focus);
-        const signal=transmission();
-        for (const [i,id] of BODY_IDS.entries()) {
-          if (!offline && state?.nodes?.find(n=>n.id===id)?.active) positions[i].r*=1.12;
+        if (hoveredId && pointerPosition) {
+          const star=projectedStars.find(p=>p.id===hoveredId);
+          if (!star || Math.hypot(pointerPosition.x-star.x,pointerPosition.y-star.y)>Math.max(22,star.coreR*3)) {
+            hoveredId=null;
+            canvas.style.cursor='grab';
+          }
         }
-        for (const pair of pairs) drawChannel(pair,positions,signal,focus);
-        projectedStars=BODY_IDS.map((id,i)=>{
-          const {x,y,r}=positions[i];
+        const focus = activeFocusId();
+        scene.sky(w,h);
+        updateCamera(w,h);
+        drawOrbitalTrails(w,h);
+        const positions = BODY_IDS.map((id,i)=>{
+          const {x,y,z}=project(getBodyPos(id),w,h);
+          const busy=!offline && !!state?.nodes?.find(n=>n.id===id)?.active;
+          const near=Math.max(.75,Math.min(1.32,9/(9+z)));
+          const r=Math.min(w<=600 ? 10 : 12,h*.026,fieldWidth*.036)*near*(busy?1.07:1);
+          return {x,y,z,r,busy,focus:Number(focus===id),t:reducedMotion?0:clock*.001};
+        });
+        // Compress only the apparent discs on a close pass. World positions,
+        // sample history and the time step remain untouched.
+        const clearance=positions.map((p,i)=>Math.min(...positions.map((q,j)=>
+          i===j ? Infinity : Math.hypot(q.x-p.x,q.y-p.y)/(p.r+q.r))));
+        positions.forEach((p,i)=>{
+          const u=Math.max(0,Math.min(1,(clearance[i]-.85)/1.5));
+          p.space=u*u*(3-2*u);
+          p.r*=1-.14*(1-p.space);
+        });
+        const nextSignal=transmission();
+        const signal=reducedMotion && previewStart===null ? null : nextSignal;
+        showRoute(signal);
+        if(signal && !reducedMotion){
+          const {route:[from,to],age}=signal;
+          const f=Math.min(1,age/launch);
+          const capture=Math.max(0,(age-launch-flight)/afterglow);
+          positions[from].flash=f*f*Math.exp(-Math.max(0,age-launch)/150);
+          positions[to].flash=Math.sin(Math.PI*capture)**2;
+          for(const p of positions) p.r*=1+.075*(p.flash||0);
+        }
+        if(signal) {
+          const [from,to]=signal.route;
+          const pair=pairs.find(([a,b])=>(a===from&&b===to)||(a===to&&b===from));
+          if(pair) drawChannel(pair,positions,signal,focus);
+        }
+        projectedStars=BODY_IDS.map((id,i)=>({id,i,...positions[i]})).sort((a,b)=>b.z-a.z).map(({id,i})=>{
+          const {x,y,r,z,t,busy,focus:highlight,flash=0}=positions[i];
           const n=state?.nodes?.find(n=>n.id===id);
-          const busy=!offline && !!n?.active;
+
           const color=offline ? '#8894a6' : models[id].color;
           const radius=r;
           ctx.save();
           ctx.translate(x,y);
           ctx.globalCompositeOperation='lighter';
-          const aura=ctx.createRadialGradient(0,0,0,0,0,radius*8);
-          aura.addColorStop(0,color+'72');
-          aura.addColorStop(.25,color+'29');
-          aura.addColorStop(.55,color+'0d');
+          const reach=radius*(5+flash);
+          ctx.globalAlpha=Math.min(1,.74+.12*Math.sin(t*.88+i*2.1)+.12*z+.28*highlight+.38*flash);
+          const aura=ctx.createRadialGradient(0,0,0,0,0,reach);
+          aura.addColorStop(0,color+'21');
+          aura.addColorStop(.25,color+'0e');
+          aura.addColorStop(.55,color+'06');
           aura.addColorStop(1,color+'00');
           ctx.fillStyle=aura;
-          ctx.fillRect(-radius*8,-radius*8,radius*16,radius*16);
+          ctx.fillRect(-reach,-reach,reach*2,reach*2);
+          if(flash) glow(0,0,radius*2.8,color,flash*.9);
           if(focus===id){
             ctx.strokeStyle=color+'bb';
             ctx.beginPath();
@@ -1393,19 +1571,9 @@
             ctx.stroke();
           }
           ctx.restore();
-          scene.paint(x,y,radius,color,clock+i*1560,busy,focus===id,reducedMotion);
-          if (w >= 900) {
-            ctx.save();
-            ctx.font = '500 14px system-ui';
-            ctx.textAlign = i===0 ? 'center' : i===1 ? 'right' : 'left';
-            ctx.fillStyle = '#fff';
-            ctx.shadowColor = '#000';
-            ctx.shadowBlur = 5;
-            const labelX=i===0 ? x : x+(i===1?-1:1)*(radius+19);
-            ctx.fillText(models[id].provider || models[id].name,labelX,i===0 ? y+radius+27 : y+4,86);
-            ctx.restore();
-          }
-          return {id,x,y,r:Math.max(34,radius+8),coreR:radius,z:0,nodeData:n};
+          const still=physics.getRegime()==='syzygy' && id==='advisor';
+          scene.paint(x,y,radius*(still ? .82 : .44),color,t*1000+i*2260,busy,highlight+flash,reducedMotion);
+          return {id,x,y,r:Math.max(34,radius+8),coreR:radius,z,nodeData:n};
         });
         syncFocusAttr();
         root.dataset.activePulses=offline?'':projectedStars.filter(p=>p.nodeData?.active).map(p=>p.id).join(',');
@@ -1450,7 +1618,7 @@
             const depthScale = Math.max(0.76, Math.min(1.16, 9.0 / (9.0 + pt.z)));
             const zoomScale = Math.max(0.75, Math.min(1.35, Math.sqrt(zoom)));
             // Core strictly 4–9px CSS at zoom 1 (gentle sqrt mass scale)
-            const baseCore = Math.min(8.6, Math.max(4.4, 3.8 + Math.sqrt(mass) * 2.4));
+            const baseCore = Math.min(9, Math.max(5, 5.2 + Math.sqrt(mass) * 3));
             const coreR = baseCore * depthScale * zoomScale;
             return { id, ...pt, coreR, r: Math.max(14, coreR * 2.4), nodeData };
           })
@@ -1628,8 +1796,11 @@
       });
 
       function resetView() {
-        yaw = -0.34;
-        pitch = 0.34;
+        cameraGoal=null;
+        const wide=!options.standalone && physics?.getRegime()==='chaos';
+        yaw = wide ? 1.1 : -.34;
+        pitch = wide ? .5 : .34;
+        framing = 1;
         zoom = 1.0;
         targetZoom = 1.0;
         panX = 0;
@@ -1643,7 +1814,16 @@
       $('.orbit-regime-group').onclick = e => {
         const btn = e.target.closest('[data-regime]');
         if (!btn || !physics) return;
+        if(physics.getRegime()===btn.dataset.regime) return;
         physics.setRegime(btn.dataset.regime);
+        if (!options.standalone) {
+          if (reducedMotion) resetView();
+          else {
+            const wide=btn.dataset.regime==='chaos';
+            cameraGoal={yaw:wide?1.1:-.34,pitch:wide ? .5:.34};
+            velocity=tiltVelocity=0;
+          }
+        }
         renderLabels();
       };
 
@@ -1671,6 +1851,7 @@
         velocity = 0;
         tiltVelocity = 0;
         suppressClick = false;
+        cameraGoal=null;
         drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: e.timeStamp };
         stage.setPointerCapture(e.pointerId);
       };
@@ -1684,6 +1865,7 @@
         const my = e.clientY - rect.top;
 
         if (!drag) {
+          if (!options.standalone) pointerPosition={x:mx,y:my};
           let hit = null;
           for (let i = projectedStars.length - 1; i >= 0; i--) {
             const p = projectedStars[i];
@@ -1692,6 +1874,7 @@
               break;
             }
           }
+          if (!options.standalone && e.target!==canvas) hit=null;
           if (hit !== hoveredId) {
             hoveredId = hit;
             canvas.style.cursor = hit ? 'pointer' : 'grab';
@@ -1733,7 +1916,7 @@
           if (hit) {
             choose(hit);
           } else if (e.shiftKey && physics) {
-            const gx = ((mx / fieldWidth) - 0.5) * 3.0;
+            const gx = (((mx-panX) / fieldWidth) - 0.5) * 3.0;
             const gz = ((my / rect.height) - 0.5) * 3.0;
             physics.perturb(gx, gz, 1.0);
             renderLabels();
@@ -1832,13 +2015,23 @@
         }
 
         if (!paused) {
+          if(cameraGoal) {
+            const blend=1-Math.exp(-simDt*3);
+            const delta=cameraGoal.yaw-yaw;
+            yaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*blend;
+            pitch+=(cameraGoal.pitch-pitch)*blend;
+            if(Math.abs(Math.sin(delta/2))+Math.abs(cameraGoal.pitch-pitch)<.001) cameraGoal=null;
+          }
           clock += Math.min(rawDt, options.standalone ? 100 : 250);
           // Very slow observatory azimuth auto-drift (~1 rev / 6 min); resumes 8s after user interaction
           const idleMs = now - lastUserInteract;
-          if (options.standalone && !reducedMotion && !drag && Math.abs(velocity) < 0.00002 && idleMs > 8000) {
+          if (!cameraGoal && physics?.getRegime()==='chaos' && !reducedMotion && !drag && Math.abs(velocity) < 0.00002 && idleMs > 8000) {
             yaw += simDt * 0.0175;
           }
-          if (physics && options.standalone) physics.step(simDt * .82, { reducedMotion });
+          if (physics && (options.standalone || !reducedMotion)) {
+            const speed=options.standalone ? .82 : hoveredId ? .12 : .68;
+            physics.step(simDt*speed, {reducedMotion});
+          }
           dirty = true;
         }
 
@@ -1852,6 +2045,7 @@
       }
 
       const ro = new ResizeObserver(() => {
+        if (!options.standalone) framing=1;
         measureNodeSizes();
         if (isHiddenOrCollapsed()) cancelScheduled();
         else invalidate();
@@ -1868,7 +2062,14 @@
       }
 
       if (typeof reducedMotionQuery.addEventListener === 'function') {
-        reducedMotionQuery.addEventListener('change', e => { reducedMotion = e.matches; });
+        reducedMotionQuery.addEventListener('change', e => {
+          reducedMotion = e.matches;
+          if (reducedMotion && !options.standalone) {
+            pending=[]; pulse=null;
+            if (previewStart!==null) finishPreview(0);
+          }
+          invalidate();
+        });
       }
       document.fonts?.ready.then(measureNodeSizes);
       window.addEventListener('tribody-lang', renderLabels);
@@ -1876,7 +2077,11 @@
       window.addEventListener('focus', () => { windowFocused = true; invalidate(); });
       window.addEventListener('blur', () => { windowFocused = false; });
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden) { cancelScheduled(); previous = 0; }
+        if (document.hidden) {
+            if (!options.standalone) { pending=[]; pulse=null; }
+            cancelScheduled();
+            previous = 0;
+          }
         else invalidate();
       });
 
@@ -1887,7 +2092,10 @@
       return {
         update(orbitState) {
           if (!orbitState) return;
-          if (!options.standalone) updateTransfers(orbitState);
+          if (!options.standalone) {
+            updateTransfers(orbitState);
+            if (!state && !reducedMotion && new URLSearchParams(location.search).get("relay")==="1") previewButton.click();
+          }
           state = orbitState;
           root.removeAttribute("data-offline");
           offline = false;
@@ -1908,6 +2116,8 @@
               }
             }
           }
+          updateIcons();
+          roster.forEach((el,k)=>el.style.setProperty('--star',models[BODY_IDS[k]].color));
           if (physics) {
             physics.setTelemetry(orbitState.nodes || [], orbitState.links || []);
           }

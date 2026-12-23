@@ -2,6 +2,10 @@
 
 3BP is a three-body multi-agent orchestration cockpit and 3D orbital telemetry visualizer.
 
+## Desktop-only scope
+
+Develop and review 3BP for desktop computers only. Use desktop viewports and mouse and keyboard workflows for visual acceptance. Leave existing phone-specific behavior alone unless the user explicitly requests a change.
+
 ## Three-step onboarding
 
 For a one-line setup request, follow [the guide](docs/AGENT_START.md) and

@@ -70,9 +70,11 @@ window.ThreeSunScene = function(ctx) {
   const count=46;
   const px=new Float32Array(count+1), py=new Float32Array(count+1);
   const nx=new Float32Array(count+1), ny=new Float32Array(count+1);
-  function silk(xs,ys,first,last,head,color,id,speed,scale,time,opacity) {
+  const sx=new Float32Array(count+1), sy=new Float32Array(count+1);
+  const folds=new Float32Array(count+1), widths=new Float32Array(count+1);
+  function silk(xs,ys,first,last,head,color,id,speed,scale,time,opacity,ahead) {
     if(last-first<2)return;
-    const length=scale*(101+Math.min(1.65,speed)*78);
+    const length=scale*(141+Math.min(1.65,speed)*84);
     const stride=length/count;
     let k=last,x=head.x,y=head.y,n=0,remaining=stride;
     px[0]=x;py[0]=y;
@@ -101,60 +103,110 @@ window.ThreeSunScene = function(ctx) {
       const norm=Math.max(stride*(b-a)*.8,Math.hypot(dx,dy));
       nx[i]=-dy/norm;ny[i]=dx/norm;
     }
-    const phi=time*.00135+id*2.1;
-    const width=Math.min(1,extent/30)*scale*(11+6*Math.min(speed,1.55));
+    const t=time*.001, phase=id*2.1;
+    const width=Math.min(1,extent/27)*scale*(11+6*Math.min(speed,1.55));
+    // A disturbance at the head reaches successive samples 40 ms apart.
+    // Sample the delayed phase in arc length, independent of playback fps.
+    for(let i=0;i<=n;i++){
+      const u=clamp(i/extent), lag=t-i*.04;
+      const wave=Math.sin(3.9*lag+phase);
+      const ripple=Math.sin(6.1*lag+phase*1.6);
+      widths[i]=width*Math.sin(Math.PI*u)**1.34*(1-.36*u)*(1+.26*wave+.12*ripple);
+      folds[i]=.55*wave+.27*ripple;
+    }
     ctx.save();
     ctx.globalCompositeOperation='lighter';
-    ctx.lineCap='butt';ctx.lineJoin='round';
-    // Keep the luminous tip independent of the chord to the end of a turn.
-    const grad=ctx.createRadialGradient(px[0],py[0],0,px[0],py[0],Math.max(2,extent)*stride);
-    grad.addColorStop(0,'#ffffff');
-    grad.addColorStop(.11,color+'de');
-    grad.addColorStop(.57,color+'66');
-    grad.addColorStop(1,color+'00');
-    ctx.strokeStyle=grad;
-    for(let j=0;j<7;j++){
-      const strand=(j-3)/3;
+    ctx.lineJoin='round';
+    ctx.lineCap='butt';
+    const fade=ctx.createRadialGradient(head.x,head.y,0,head.x,head.y,Math.max(2,extent)*stride);
+    fade.addColorStop(0,color+'a0');
+    fade.addColorStop(.21,color+'c4');
+    fade.addColorStop(.6,color+'72');
+    fade.addColorStop(1,color+'00');
+
+    // A translucent ribbon with uneven selvedges. Each fine crease has
+    // its own lifetime and a moving highlight travelling away from the tip.
+    for(let j=0;j<9;j++){
+      const lane=(j-4)/4;
+      const span=extent*(.82+.12*Math.sin(j*4.3)+.06*Math.sin(t*1.9+j+phase));
+      const lastPoint=Math.min(n,Math.ceil(span));
+      const crest=((t*(.56+.055*(j%3))+j*.379+id*.31)%1)*1.36-.18;
       ctx.beginPath();
-      ctx.moveTo(px[0],py[0]);
-      for(let i=1;i<=n;i++){
-        const u=clamp(i/extent);
-        const fan=Math.sin(Math.PI*u)**1.25;
-        const fold=Math.sin(u*6.4+phi+j*.38);
-        const offset=fan*width*(strand*(.93+.24*fold)+.52*fold+.17*Math.sin(u*12-phi+j*2));
-        ctx.lineTo(px[i]+nx[i]*offset,py[i]+ny[i]*offset);
+      for(let i=0;i<=lastPoint;i++){
+        const u=clamp(i/span);
+        const drift=Math.sin(4.7*(t-i*.04)+phase+j*.65);
+        const edge=clamp((1-u)*4);
+        const offset=widths[i]*(lane+folds[i]+.29*drift)*edge*edge*(3-2*edge);
+        sx[i]=px[i]+nx[i]*offset;
+        sy[i]=py[i]+ny[i]*offset;
+        if(i===0)ctx.moveTo(sx[i],sy[i]);
+        else ctx.lineTo(sx[i],sy[i]);
       }
-      ctx.globalAlpha=opacity*(j%3===0 ? .52:.28);
-      ctx.lineWidth=(j%3===0 ? .91:.59)*scale;
+      ctx.strokeStyle=fade;
+      ctx.globalAlpha=opacity*(j%4===0 ? .39 : .19);
+      ctx.lineWidth=(j%4===0 ? .81 : .59)*scale;
       ctx.stroke();
-      ctx.globalAlpha=.063*opacity;
-      ctx.lineWidth=(2+j%3)*scale;
+      ctx.globalAlpha=.054*opacity;
+      ctx.lineWidth=(3+j%3)*scale;
+      ctx.stroke();
+      const lo=Math.max(1,Math.floor((crest-.17)*span));
+      const hi=Math.min(lastPoint,Math.ceil((crest+.17)*span));
+      if(hi<=lo)continue;
+      const sheen=ctx.createLinearGradient(sx[lo],sy[lo],sx[hi],sy[hi]);
+      sheen.addColorStop(0,color+'00');
+      sheen.addColorStop(.5,color);
+      sheen.addColorStop(1,color+'00');
+      ctx.strokeStyle=sheen;
+      ctx.globalAlpha=opacity*.68*Math.sin(Math.PI*clamp(crest))**.8;
+      ctx.lineWidth=1.14*scale;
+      ctx.beginPath();
+      for(let i=lo;i<=hi;i++)ctx.lineTo(sx[i],sy[i]);
       ctx.stroke();
     }
-    // The tapered glint follows the most recent bend, not a fixed direction.
-    const end=Math.min(n,Math.max(2,Math.round(32*scale/stride)));
+
+    // Keep the glow behind the leading edge. A curved spine thins into
+    // the trail while a single sharp point extends along the velocity.
+    const dx=ahead.x-head.x,dy=ahead.y-head.y;
+    const tangent=Math.atan2(head.y-py[1],head.x-px[1]);
+    const angle=Math.hypot(dx,dy)>.015 ? Math.atan2(dy,dx) : tangent;
+    const behind=Math.min(n,4);
+    const incoming=Math.atan2(head.y-py[behind],head.x-px[behind]);
+    const turn=clamp((1-Math.cos(angle-incoming))*3);
+    const tip=scale*(18-5.4*turn)*Math.min(1,extent/5,Math.hypot(dx,dy)/.14);
+    const end=Math.min(n,Math.max(2,Math.round(46*scale/stride)));
+    const tint=ctx.createRadialGradient(head.x,head.y,0,head.x,head.y,end*stride);
+    tint.addColorStop(0,'#ffffff');
+    tint.addColorStop(.42,color+'bf');
+    tint.addColorStop(1,color+'00');
+    ctx.globalAlpha=Math.min(1,opacity);
+    ctx.fillStyle=tint;
     ctx.beginPath();
-    ctx.moveTo(px[0],py[0]);
     for(const side of [1,-1]){
       for(let k=0;k<=end;k++){
         const i=side===1?k:end-k;
-        const r=side*scale*1.55*Math.sin(Math.PI*(i/end)**.9);
+        const r=side*scale*1.55*(1-i/end)**1.6;
         ctx.lineTo(px[i]+nx[i]*r,py[i]+ny[i]*r);
       }
     }
-    ctx.closePath();
-    ctx.globalAlpha=Math.min(1,opacity);
-    ctx.fillStyle='#fff';
     ctx.fill();
-    // Lay light along the curve itself so the bloom cannot point across
-    // a hairpin while the leading edge is already exiting it.
     for(let j=1;j<=3;j++){
-      const at=end*j/4;
-      const i=Math.floor(at), f=at-i;
-      const x=px[i]+(px[i+1]-px[i])*f, y=py[i]+(py[i+1]-py[i])*f;
-      light(ctx,x,y,14*scale,8*scale,[[0,color+'88'],[.38,color+'3c'],[1,color+'00']],
+      const i=Math.floor(end*j/4);
+      light(ctx,px[i],py[i],17*scale,10*scale,[[0,color+'73'],[.38,color+'30'],[1,color+'00']],
         Math.atan2(py[i+1]-py[i],px[i+1]-px[i]));
     }
+    ctx.translate(head.x,head.y);
+    ctx.rotate(angle);
+    const needle=ctx.createLinearGradient(0,0,tip,0);
+    needle.addColorStop(0,'#fff');
+    needle.addColorStop(.53,'#edfaff');
+    needle.addColorStop(1,color);
+    ctx.fillStyle=needle;
+    ctx.beginPath();
+    ctx.moveTo(-scale*4,0);
+    ctx.lineTo(0,-1.55*scale);
+    ctx.lineTo(tip,0);
+    ctx.lineTo(0,1.55*scale);
+    ctx.fill();
     ctx.restore();
     return true;
   }

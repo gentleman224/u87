@@ -759,9 +759,11 @@
             }
           }
 
+          // A projected velocity gives the current heading even between trail samples.
+          const ahead=project(b.pos.map((x,k)=>x+b.vel[k]*.01),w,h);
           const hasTip=scene.silk(projX,projY,first,count-1,head,m.color,bIdx,
             Math.hypot(...b.vel), scale,
-            reducedMotion ? 0 : clock,focusMult);
+            reducedMotion ? 0 : clock,focusMult,ahead);
           if(!hasTip) scene.glint(head.x,head.y,m.color,scale,focusMult);
           // Pass 2: Clamped speed-modulated slingshot flare (alpha <= 0.55, width <= 2.4px)
           const flareStart = first + Math.floor((count - first) * 0.32);

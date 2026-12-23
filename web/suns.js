@@ -73,6 +73,9 @@ window.ThreeSunScene = function(ctx) {
   const sx=new Float32Array(count+1), sy=new Float32Array(count+1);
   const folds=new Float32Array(count+1), widths=new Float32Array(count+1);
   const bias=new Float32Array(count+1);
+  const cohesion=new Float32Array(count+1);
+  const turns=new Float32Array(count+1);
+  const wakes=[];
   // Derive signed curvature from the projected path, including camera
   // rotation. The samples run backwards so reverse the cross product.
   function turnAt(i,n,stride,scale) {
@@ -82,11 +85,21 @@ window.ThreeSunScene = function(ctx) {
     const ax=px[mid]-px[mid-reach], ay=py[mid]-py[mid-reach];
     const bx=px[mid+reach]-px[mid], by=py[mid+reach]-py[mid];
     const length=Math.max(.001,Math.hypot(ax,ay)*Math.hypot(bx,by));
-    return Math.tanh((ay*bx-ax*by)/length*110*scale/(stride*reach));
+    // A nearly antiparallel pair has no reliable left or right side.
+    const agreement=clamp((1+(ax*bx+ay*by)/length)*.5);
+    return agreement*agreement*Math.tanh((ay*bx-ax*by)/length*110*scale/(stride*reach));
   }
 
   function silk(xs,ys,first,last,head,color,id,speed,scale,time,opacity,tempo) {
     if(last-first<2)return;
+    // Projected speed can fall to zero and rebound within a few frames.
+    // Let the old wake decay over time rather than collapse at the apex.
+    const prior=wakes[id];
+    if(prior && time>prior.time && time-prior.time<250){
+      const tau=speed<prior.speed ? 230 : 105;
+      speed+=(prior.speed-speed)*Math.exp((prior.time-time)/tau);
+    }
+    wakes[id]={speed,time};
     const flow=clamp(speed*tempo**.28/295);
     const length=scale*(54+203*clamp(speed/278)**1.14*(.85+.15*tempo));
     const stride=length/count;
@@ -98,24 +111,19 @@ window.ThreeSunScene = function(ctx) {
       x+=dx*remaining/d;y+=dy*remaining/d;
       n++;px[n]=x;py[n]=y;remaining=stride;
     }
-    // Ease the visible length down as the path turns. A hard angle cutoff
-    // used to collapse the entire fan in one frame at a close pass.
-    let bend=0, extent=1;
-    for(let i=2;i<=n;i++){
-      const ax=px[i-1]-px[i-2],ay=py[i-1]-py[i-2];
-      const bx=px[i]-px[i-1],by=py[i]-py[i-1];
-      bend+=Math.abs(Math.atan2(ax*by-ay*bx,ax*bx+ay*by));
-      const u=clamp((bend-.75)/1.45);
-      extent+=1-u*u*(3-2*u);
-      if(u===1) break;
-    }
     if(n<2)return;
-    n=Math.min(n,Math.max(2,Math.ceil(extent)));
+    // Keep both legs of a reversal. The ratio of chord to arc length
+    // falls smoothly at the fold, so only that part of the fan narrows.
+    const extent=n;
     for(let i=0;i<=n;i++){
-      const a=Math.max(0,i-2),b=Math.min(n,i+2);
+      const a=Math.max(0,i-3),b=Math.min(n,i+3);
       const dx=px[b]-px[a],dy=py[b]-py[a];
-      const norm=Math.max(stride*(b-a)*.8,Math.hypot(dx,dy));
+      const arc=stride*(b-a), chord=Math.hypot(dx,dy);
+      const u=clamp((chord/arc-.38)/.55);
+      cohesion[i]=u*u*(3-2*u);
+      const norm=Math.max(arc*.8,chord);
       nx[i]=-dy/norm;ny[i]=dx/norm;
+      turns[i]=turnAt(i,n,stride,scale)*cohesion[i];
     }
     const t=time*.00083, phase=id*2.1;
     const size=scale*(.16+.84*Math.sqrt(flow))*Math.min(1,extent/30);
@@ -124,9 +132,13 @@ window.ThreeSunScene = function(ctx) {
       const u=clamp(i/extent), lag=t-i*.035;
       const wave=Math.sin(3.9*lag+phase);
       const ripple=Math.sin(6.1*lag+phase*1.6);
-      const k=turnAt(Math.round(i*.68),n,stride,scale);
+      const local=Math.round(i*.68);
+      let k=0;
+      for(let j=-4;j<=4;j++){
+        k+=turns[Math.max(0,Math.min(n,local+j))]*(5-Math.abs(j))/25;
+      }
       const spread=Math.abs(k);
-      widths[i]=size*(3.6+18*spread)*Math.sin(Math.PI*u)**1.12*(1-.27*u)*(1+.15*wave+.06*ripple);
+      widths[i]=cohesion[i]*size*(3.6+18*spread)*Math.sin(Math.PI*u)**1.12*(1-.27*u)*(1+.15*wave+.06*ripple);
       bias[i]=k*.65;
       folds[i]=(.39*wave+.16*ripple)*(.42+.58*spread);
     }
@@ -184,7 +196,14 @@ window.ThreeSunScene = function(ctx) {
 
     // Both soft tips follow the same curve as the wake. Limit their
     // reach when a mode switch has only produced a short history.
-    const turn=Math.abs(turnAt(0,n,stride,scale));
+    const turn=Math.abs(turns[0]);
+    // A reversal can fold a long filled outline back over its own head.
+    // Cross-fade the two sides of the fold using short arc segments.
+    let fold=0;
+    const tipSamples=Math.min(n,Math.ceil(42*scale/stride));
+    for(let i=0;i<tipSamples;i++){
+      fold=Math.max(fold,(1-cohesion[i])*(1-i/tipSamples));
+    }
     const reach=Math.min(n*stride*.8,41*scale*(1-.2*turn)*(.57+.43*Math.sqrt(flow)));
     function sample(d){
       const z=Math.min(n-.00001,d/stride),i=Math.floor(z),f=z-i;
@@ -195,7 +214,7 @@ window.ThreeSunScene = function(ctx) {
       const front=sample(start), back=sample(start+len);
       const fade=ctx.createLinearGradient(front[0],front[1],back[0],back[1]);
       fade.addColorStop(0,color+'ba');fade.addColorStop(.085,'#faffff');fade.addColorStop(.28,color);fade.addColorStop(.72,color+'73');fade.addColorStop(1,color+'00');
-      ctx.globalAlpha=alpha;
+      ctx.globalAlpha=alpha*(1-fold);
       ctx.fillStyle=fade;
       ctx.beginPath();
       for(const sign of [1,-1])for(let j=0;j<=56;j++){
@@ -212,6 +231,18 @@ window.ThreeSunScene = function(ctx) {
       const [x,y,xx,yy]=sample(d);
       ctx.globalAlpha=alpha;
       light(ctx,x,y,r,s,[[0,color],[.36,color+'66'],[1,color+'00']],Math.atan2(-xx,yy));
+    }
+    if(fold>0){
+      ctx.lineCap='butt';
+      ctx.lineWidth=2.25*scale;
+      for(let i=1;i<=tipSamples;i++){
+        ctx.globalAlpha=fold*opacity*(1-(i-1)/tipSamples)**1.6;
+        ctx.strokeStyle=i*stride<10*scale ? '#fff' : color;
+        ctx.beginPath();
+        ctx.moveTo(px[i-1],py[i-1]);
+        ctx.lineTo(px[i],py[i]);
+        ctx.stroke();
+      }
     }
     const distance=scale*(2.85+.42*Math.sin(time*.003))*(.72+.32*turn);
     haze(reach*.22,14*scale,7*scale,.53);

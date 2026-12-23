@@ -6,7 +6,7 @@
  *                slingshots and poetic close-encounter time dilation (乱纪元)
  *   - 'stable' : Authentic Chenciner-Montgomery Figure-8 Newtonian choreography
  *                with whisper-light secular drift stabilization (恒纪元)
- *   - 'syzygy' : Controlled alignment about a stationary advisor (三星连珠)
+ *   - 'syzygy' : Controlled alignment about the nearest central body (三星连珠)
  *
  * Uses preallocated Float32Array ring buffers (720 samples/body) with adaptive
  * arc-length + time sampling for continuous, zero-bead calligraphic orbital trails.
@@ -20,6 +20,8 @@
   const CORE_EXCLUSION = 0.34;
   const CHAOS_TICK = 1 / 240;
   const TRAIL_MAX = 720;
+  const JOIN = 1.35;
+  let orbitSamples;
 
   // Classical Chenciner-Montgomery Figure-8 planar initial conditions (m1 = m2 = m3 = 1, G = 1)
   const FIG8_POS = [
@@ -72,6 +74,7 @@
     let timeScale = 1.0;
     let capture = null;
     let figureTime = 0;
+    let figureOrder=[0,1,2], direction=1, line=null;
     let alignmentTime = 0;
     let transitionStart = -Infinity;
     let remainder = 0;
@@ -202,30 +205,119 @@
       prewarm(6.6);
     }
 
-    function seedFigure8() {
-      initFig8Reference();
-      IDS.forEach((id, i) => {
-        bodies[id].pos = fig8RefPos[i].slice();
-        bodies[id].vel = fig8RefVel[i].slice();
-      });
-      timeScale = 1.0;
-      capture = null;
-      normalizeMomentumAndCOM();
-      clearTrails();
-      prewarm(FIG8_PERIOD * 0.88);
+    // One third of a period plus permutations covers the full choreography.
+    // Cache only orbit samples, never body IDs or live telemetry.
+    function matchFigure() {
+      if (!orbitSamples) {
+        orbitSamples=[];
+        initFig8Reference();
+        const step=FIG8_PERIOD/1440;
+        for(let j=0;j<480;j++){
+          if(j%5===0) orbitSamples.push({
+            time:j*step, pos:fig8RefPos.map(v=>v.slice()), vel:fig8RefVel.map(v=>v.slice())
+          });
+          stepFig8Reference(step);
+        }
+      }
+      const orders=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
+      let best=Infinity, endpoint;
+      for(const sample of orbitSamples) for(const order of orders) for(const dir of [1,-1]){
+        // Integrated squared acceleration for a Hermite join, with a
+        // displacement penalty to avoid sending a nearby body around a lobe.
+        let cost=0;
+        for(let i=0;i<3;i++){
+          const b=bodies[IDS[i]], slot=order[i];
+          for(let k=0;k<3;k++){
+            const d=sample.pos[slot][k]-b.pos[k];
+            const v=sample.vel[slot][k]*dir, u=b.vel[k];
+            cost+=(d-JOIN*(u+v)/2)**2 + (JOIN*(v-u))**2/12 + .75*d*d;
+          }
+        }
+        if(cost<best){
+          best=cost;
+          endpoint=sample;
+          figureOrder=order;
+          direction=dir;
+        }
+      }
+      figureTime=endpoint.time;
+      for(let i=0;i<3;i++){
+        fig8RefPos[i]=endpoint.pos[i].slice();
+        fig8RefVel[i]=endpoint.vel[i].slice();
+      }
+      return figureTarget();
     }
 
-    // Controlled alignment, not a free gravitational equilibrium. Opposite
-    // displacements stay collinear under rotation and perspective projection.
-    function alignment(t) {
-      const p = [1.34 + .16*Math.sin(.53*t), .29*Math.sin(.68*t), .44*Math.sin(.43*t)];
-      const v = [.0848*Math.cos(.53*t), .1972*Math.cos(.68*t), .1892*Math.cos(.43*t)];
-      return [-1,1,0].map(sign=>({
-        pos:p.map(x=>sign ? sign*x : 0), vel:v.map(x=>sign ? sign*x : 0)
+    function figureTarget(){
+      return figureOrder.map(slot=>({
+        pos:fig8RefPos[slot],vel:fig8RefVel[slot].map(v=>direction*v)
       }));
     }
 
-    function seedSyzygy() {
+    function advanceFigure(dt){
+      // Re-anchor at the same physical zero crossing in either direction.
+      let delta=direction*dt;
+      if(figureTime+delta>=FIG8_PERIOD || figureTime+delta<0){
+        delta=figureTime+delta-(direction>0 ? FIG8_PERIOD : 0);
+        initFig8Reference();
+      }
+      stepFig8Reference(delta);
+      figureTime+=delta;
+      if(figureTime<0) figureTime+=FIG8_PERIOD;
+    }
+
+    function seedFigure8() {
+      initFig8Reference();
+      direction=1;
+      figureOrder=[0,1,2];
+      IDS.forEach((id,i)=>Object.assign(bodies[id],{
+        pos:fig8RefPos[i].slice(),vel:fig8RefVel[i].slice()
+      }));
+      timeScale=1;
+      capture=null;
+      clearTrails();
+      prewarm(FIG8_PERIOD*.88);
+    }
+
+    // Freeze the incoming barycenter before changing the mass convention.
+    // Keep the outer pair on their current sides, with their relative drift.
+    function chooseAlignment(){
+      const origin=getBarycenter();
+      const distance=id=>Math.hypot(...bodies[id].pos.map((x,k)=>x-origin[k]));
+      const middle=IDS.reduce((a,b)=>distance(a)<=distance(b)?a:b);
+      const [left,right]=IDS.filter(id=>id!==middle);
+      const relative=key=>bodies[right][key].map((x,k)=>(x-bodies[left][key][k])/2);
+      const span=relative('pos'), drift=relative('vel');
+      const radius=Math.hypot(...span);
+      const axis=radius>1e-8 ? span.map(x=>x/radius) : [1,0,0];
+      const size=clamp(radius,1.08,1.55);
+      const gain=.32/Math.max(1,Math.hypot(...drift));
+      line={origin,middle,left,axis,size,drift:drift.map(x=>x*gain)};
+    }
+
+    // Controlled collinear motion after the join. The midpoint never changes
+    // identity during an alignment, even if telemetry changes its mass.
+    function alignment(t){
+      const {origin,middle,left,axis,size,drift}=line;
+      const r=size+.11*Math.sin(.53*t), dr=.0583*Math.cos(.53*t);
+      const offset=Math.sin(.61*t), rate=.61*Math.cos(.61*t);
+      return IDS.map(id=>{
+        const sign=id===middle ? 0 : id===left ? -1 : 1;
+        return {
+          pos:origin.map((x,k)=>x+sign*(axis[k]*r+drift[k]*offset)),
+          vel:axis.map((x,k)=>sign*(x*dr+drift[k]*rate))
+        };
+      });
+    }
+
+    function seedSyzygy(){
+      if(!line){
+        regime='chaos';
+        seedChaotic();
+        chooseAlignment();
+        regime='syzygy';
+        simTime=0;
+      }
       alignmentTime=0;
       capture=null;
       timeScale=1;
@@ -236,26 +328,45 @@
     }
 
     function beginCapture(target) {
-      capture=IDS.map((id,i)=>({
-        pos:bodies[id].pos.map((x,k)=>x-target[i].pos[k]),
-        vel:bodies[id].vel.map((x,k)=>x-target[i].vel[k])
-      }));
+      capture={elapsed:0,target,start:IDS.map(id=>({
+        pos:bodies[id].pos.slice(),vel:bodies[id].vel.slice()
+      }))};
     }
 
-    // C1 transition into either prescribed orbit, with no permanent correction.
-    function follow(target,t) {
-      const duration=1.35, u=Math.min(1,t/duration);
-      const a=(1+2*u)*(1-u)**2, b=duration*u*(1-u)**2;
-      const da=6*u*(u-1)/duration, db=(1-u)*(1-3*u);
-      for(let i=0;i<3;i++){
-        const body=bodies[IDS[i]];
+    function applyState(target){
+      IDS.forEach((id,i)=>{
+        const b=bodies[id];
         for(let k=0;k<3;k++){
-          const dp=capture?.[i].pos[k] ?? 0, dv=capture?.[i].vel[k] ?? 0;
-          body.pos[k]=target[i].pos[k]+a*dp+b*dv;
-          body.vel[k]=target[i].vel[k]+da*dp+db*dv;
+          b.pos[k]=target[i].pos[k];
+          b.vel[k]=target[i].vel[k];
+        }
+      });
+    }
+
+    // Join directly to the chosen endpoint with continuous position and velocity.
+    function advanceCapture(dt){
+      const {start,target}=capture;
+      capture.elapsed+=dt;
+      const u=Math.min(1,capture.elapsed/JOIN), v=1-u;
+      for(let i=0;i<3;i++){
+        const b=bodies[IDS[i]];
+        for(let k=0;k<3;k++){
+          const p=start[i].pos[k], d=target[i].pos[k]-p;
+          const a=start[i].vel[k], z=target[i].vel[k];
+          b.pos[k]=p+d*u*u*(3-2*u)+JOIN*u*v*(v*a-u*z);
+          b.vel[k]=6*d*u*v/JOIN+v*(1-3*u)*a+u*(3*u-2)*z;
         }
       }
-      if(u===1) capture=null;
+      if(u<1) return 0;
+      const rest=capture.elapsed-JOIN;
+      capture=null;
+      applyState(target);
+      if(regime==='syzygy'){
+        const center=bodies[line.middle];
+        center.trailCount=0;
+        pushTrailSample(center);
+      }
+      return rest;
     }
 
     function linkCoupling(idA, idB) {
@@ -338,31 +449,17 @@
     }
 
     function rk4Step(dt) {
-      if(regime==='syzygy'){
+      if(regime!=='chaos'){
         simTime+=dt;
-        alignmentTime+=dt;
-        const entering=!!capture;
-        follow(alignment(alignmentTime),alignmentTime);
-        // The stationary center will never overwrite its incoming history.
-        if(entering && !capture){
-          bodies.advisor.trailCount=0;
-          pushTrailSample(bodies.advisor);
+        if(capture) dt=advanceCapture(dt);
+        if(dt<=0) return;
+        if(regime==='syzygy'){
+          alignmentTime+=dt;
+          applyState(alignment(alignmentTime));
+        }else{
+          advanceFigure(dt);
+          applyState(figureTarget());
         }
-        return;
-      }
-      if (regime === 'stable') {
-        // Only the equal-mass reference orbit is integrated. Applying unsoftened
-        // gravity to arbitrary incoming positions can eject a close pair.
-        // Re-anchor at the exact period, carrying fractional step time forward.
-        simTime += dt;
-        if (figureTime + dt >= FIG8_PERIOD) {
-          dt = figureTime + dt - FIG8_PERIOD;
-          initFig8Reference();
-        }
-        stepFig8Reference(dt);
-        figureTime += dt;
-
-        follow(IDS.map((id,i)=>({pos:fig8RefPos[i],vel:fig8RefVel[i]})),figureTime);
         return;
       }
       const p0 = IDS.map(id => bodies[id].pos.slice());
@@ -533,14 +630,14 @@
     function setRegime(nextRegime) {
       if (!['chaos', 'stable', 'syzygy'].includes(nextRegime)) return;
       if (nextRegime === regime) return;
+      if(nextRegime==='syzygy') chooseAlignment();
       regime = nextRegime;
       transitionStart=simTime;
       remainder=0;
       waves.push({ x: 0, z: 0, radius: 0.12, age: 0, duration: 2.0, strength: 0.18 });
 
       if (regime === 'stable') {
-        initFig8Reference();
-        beginCapture(IDS.map((id,i)=>({pos:fig8RefPos[i],vel:fig8RefVel[i]})));
+        beginCapture(matchFigure());
       } else if (regime === 'syzygy') {
         alignmentTime=0;
         beginCapture(alignment(0));
@@ -564,7 +661,7 @@
         regime = 'chaos';
         capture=null;
         remainder=0;
-        transitionStart=simTime-1.35;
+        transitionStart=simTime-JOIN;
       }
       IDS.forEach((id, idx) => {
         const b = bodies[id];
@@ -653,7 +750,7 @@
       trailCutoff() {
         if (!Number.isFinite(transitionStart)) return -Infinity;
         const age=simTime-transitionStart;
-        return transitionStart+1.35-10*Math.max(0,1-age/2.05)**2;
+        return transitionStart+JOIN-10*Math.max(0,1-age/2.05)**2;
       },
       perturb,
       potentialAt,

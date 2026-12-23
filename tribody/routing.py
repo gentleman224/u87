@@ -49,7 +49,12 @@ def evaluate_gate_budget(
         limit = int(gate_cfg.get("breaker_limit", 0))
         mode = "circuit_breaker"
     else:
+        # The strategy slider is a ceiling. Lower balances share the same rolling ledger.
         limit = int(gate_cfg.get("normal_limit", 3))
+        if advisor_pct < 40:
+            limit = min(limit, 2)
+        elif advisor_pct < 70:
+            limit = min(limit, 4)
         mode = "normal"
 
     recent: list[dict[str, Any]] = []

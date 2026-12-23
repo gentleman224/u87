@@ -72,9 +72,23 @@ window.ThreeSunScene = function(ctx) {
   const nx=new Float32Array(count+1), ny=new Float32Array(count+1);
   const sx=new Float32Array(count+1), sy=new Float32Array(count+1);
   const folds=new Float32Array(count+1), widths=new Float32Array(count+1);
-  function silk(xs,ys,first,last,head,color,id,speed,scale,time,opacity,ahead) {
+  const bias=new Float32Array(count+1);
+  // Derive signed curvature from the projected path, including camera
+  // rotation. The samples run backwards so reverse the cross product.
+  function turnAt(i,n,stride,scale) {
+    if(n<2) return 0;
+    const reach=Math.min(Math.floor(n/2),Math.max(1,Math.round(18*scale/stride)));
+    const mid=Math.min(n-reach,Math.max(reach,i));
+    const ax=px[mid]-px[mid-reach], ay=py[mid]-py[mid-reach];
+    const bx=px[mid+reach]-px[mid], by=py[mid+reach]-py[mid];
+    const length=Math.max(.001,Math.hypot(ax,ay)*Math.hypot(bx,by));
+    return Math.tanh((ay*bx-ax*by)/length*110*scale/(stride*reach));
+  }
+
+  function silk(xs,ys,first,last,head,color,id,speed,scale,time,opacity,tempo) {
     if(last-first<2)return;
-    const length=scale*(141+Math.min(1.65,speed)*84);
+    const flow=clamp(speed*tempo**.28/295);
+    const length=scale*(54+203*clamp(speed/278)**1.14*(.85+.15*tempo));
     const stride=length/count;
     let k=last,x=head.x,y=head.y,n=0,remaining=stride;
     px[0]=x;py[0]=y;
@@ -103,32 +117,35 @@ window.ThreeSunScene = function(ctx) {
       const norm=Math.max(stride*(b-a)*.8,Math.hypot(dx,dy));
       nx[i]=-dy/norm;ny[i]=dx/norm;
     }
-    const t=time*.001, phase=id*2.1;
-    const width=Math.min(1,extent/27)*scale*(11+6*Math.min(speed,1.55));
-    // A disturbance at the head reaches successive samples 40 ms apart.
-    // Sample the delayed phase in arc length, independent of playback fps.
+    const t=time*.00083, phase=id*2.1;
+    const size=scale*(.16+.84*Math.sqrt(flow))*Math.min(1,extent/30);
+    // Each section retains its turn direction through the crossover.
     for(let i=0;i<=n;i++){
-      const u=clamp(i/extent), lag=t-i*.04;
+      const u=clamp(i/extent), lag=t-i*.035;
       const wave=Math.sin(3.9*lag+phase);
       const ripple=Math.sin(6.1*lag+phase*1.6);
-      widths[i]=width*Math.sin(Math.PI*u)**1.34*(1-.36*u)*(1+.26*wave+.12*ripple);
-      folds[i]=.55*wave+.27*ripple;
+      const k=turnAt(Math.round(i*.68),n,stride,scale);
+      const spread=Math.abs(k);
+      widths[i]=size*(3.6+18*spread)*Math.sin(Math.PI*u)**1.12*(1-.27*u)*(1+.15*wave+.06*ripple);
+      bias[i]=k*.65;
+      folds[i]=(.39*wave+.16*ripple)*(.42+.58*spread);
     }
     ctx.save();
     ctx.globalCompositeOperation='lighter';
     ctx.lineJoin='round';
     ctx.lineCap='butt';
     const fade=ctx.createRadialGradient(head.x,head.y,0,head.x,head.y,Math.max(2,extent)*stride);
-    fade.addColorStop(0,color+'a0');
+    fade.addColorStop(0,color+'00');fade.addColorStop(.12,color+'77');
     fade.addColorStop(.21,color+'c4');
-    fade.addColorStop(.6,color+'72');
+    fade.addColorStop(.6,color+'9b');
+    fade.addColorStop(.84,color+'4a');
     fade.addColorStop(1,color+'00');
 
     // A translucent ribbon with uneven selvedges. Each fine crease has
     // its own lifetime and a moving highlight travelling away from the tip.
     for(let j=0;j<9;j++){
       const lane=(j-4)/4;
-      const span=extent*(.82+.12*Math.sin(j*4.3)+.06*Math.sin(t*1.9+j+phase));
+      const span=extent*(.88+.08*Math.sin(j*4.3)+.04*Math.sin(t*1.9+j+phase));
       const lastPoint=Math.min(n,Math.ceil(span));
       const crest=((t*(.56+.055*(j%3))+j*.379+id*.31)%1)*1.36-.18;
       ctx.beginPath();
@@ -136,7 +153,8 @@ window.ThreeSunScene = function(ctx) {
         const u=clamp(i/span);
         const drift=Math.sin(4.7*(t-i*.04)+phase+j*.65);
         const edge=clamp((1-u)*4);
-        const offset=widths[i]*(lane+folds[i]+.29*drift)*edge*edge*(3-2*edge);
+        const contour=lane*(1+.49*lane*bias[i])+bias[i]+folds[i]+.16*drift;
+        const offset=widths[i]*contour*edge*edge*(3-2*edge);
         sx[i]=px[i]+nx[i]*offset;
         sy[i]=py[i]+ny[i]*offset;
         if(i===0)ctx.moveTo(sx[i],sy[i]);
@@ -146,7 +164,7 @@ window.ThreeSunScene = function(ctx) {
       ctx.globalAlpha=opacity*(j%4===0 ? .39 : .19);
       ctx.lineWidth=(j%4===0 ? .81 : .59)*scale;
       ctx.stroke();
-      ctx.globalAlpha=.054*opacity;
+      ctx.globalAlpha=.069*opacity;
       ctx.lineWidth=(3+j%3)*scale;
       ctx.stroke();
       const lo=Math.max(1,Math.floor((crest-.17)*span));
@@ -164,49 +182,42 @@ window.ThreeSunScene = function(ctx) {
       ctx.stroke();
     }
 
-    // Keep the glow behind the leading edge. A curved spine thins into
-    // the trail while a single sharp point extends along the velocity.
-    const dx=ahead.x-head.x,dy=ahead.y-head.y;
-    const tangent=Math.atan2(head.y-py[1],head.x-px[1]);
-    const angle=Math.hypot(dx,dy)>.015 ? Math.atan2(dy,dx) : tangent;
-    const behind=Math.min(n,4);
-    const incoming=Math.atan2(head.y-py[behind],head.x-px[behind]);
-    const turn=clamp((1-Math.cos(angle-incoming))*3);
-    const tip=scale*(18-5.4*turn)*Math.min(1,extent/5,Math.hypot(dx,dy)/.14);
-    const end=Math.min(n,Math.max(2,Math.round(46*scale/stride)));
-    const tint=ctx.createRadialGradient(head.x,head.y,0,head.x,head.y,end*stride);
-    tint.addColorStop(0,'#ffffff');
-    tint.addColorStop(.42,color+'bf');
-    tint.addColorStop(1,color+'00');
-    ctx.globalAlpha=Math.min(1,opacity);
-    ctx.fillStyle=tint;
-    ctx.beginPath();
-    for(const side of [1,-1]){
-      for(let k=0;k<=end;k++){
-        const i=side===1?k:end-k;
-        const r=side*scale*1.55*(1-i/end)**1.6;
-        ctx.lineTo(px[i]+nx[i]*r,py[i]+ny[i]*r);
+    // Both soft tips follow the same curve as the wake. Limit their
+    // reach when a mode switch has only produced a short history.
+    const turn=Math.abs(turnAt(0,n,stride,scale));
+    const reach=Math.min(n*stride*.8,41*scale*(1-.2*turn)*(.57+.43*Math.sqrt(flow)));
+    function sample(d){
+      const z=Math.min(n-.00001,d/stride),i=Math.floor(z),f=z-i;
+      const mix=b=>b[i]+(b[i+1]-b[i])*f;
+      return [mix(px),mix(py),mix(nx),mix(ny)];
+    }
+    function ribbon(start,len,rad,split,alpha){
+      const front=sample(start), back=sample(start+len);
+      const fade=ctx.createLinearGradient(front[0],front[1],back[0],back[1]);
+      fade.addColorStop(0,color+'ba');fade.addColorStop(.085,'#faffff');fade.addColorStop(.28,color);fade.addColorStop(.72,color+'73');fade.addColorStop(1,color+'00');
+      ctx.globalAlpha=alpha;
+      ctx.fillStyle=fade;
+      ctx.beginPath();
+      for(const sign of [1,-1])for(let j=0;j<=56;j++){
+        const u=(sign===1?j:56-j)/56;
+        const [x,y,xx,yy]=sample(start+u*len);
+        const width=rad*Math.sqrt(1-Math.exp(-u*10))*(1-u)**1.48;
+        const side=split*Math.sin(Math.PI*(u*.85+.08))*(1+.22*turn);
+        const z=side+sign*width*(1+.11*turn);
+        ctx.lineTo(x+xx*z,y+yy*z);
       }
+      ctx.closePath();ctx.fill();
     }
-    ctx.fill();
-    for(let j=1;j<=3;j++){
-      const i=Math.floor(end*j/4);
-      light(ctx,px[i],py[i],17*scale,10*scale,[[0,color+'73'],[.38,color+'30'],[1,color+'00']],
-        Math.atan2(py[i+1]-py[i],px[i+1]-px[i]));
+    function haze(d,r,s,alpha){
+      const [x,y,xx,yy]=sample(d);
+      ctx.globalAlpha=alpha;
+      light(ctx,x,y,r,s,[[0,color],[.36,color+'66'],[1,color+'00']],Math.atan2(-xx,yy));
     }
-    ctx.translate(head.x,head.y);
-    ctx.rotate(angle);
-    const needle=ctx.createLinearGradient(0,0,tip,0);
-    needle.addColorStop(0,'#fff');
-    needle.addColorStop(.53,'#edfaff');
-    needle.addColorStop(1,color);
-    ctx.fillStyle=needle;
-    ctx.beginPath();
-    ctx.moveTo(-scale*4,0);
-    ctx.lineTo(0,-1.55*scale);
-    ctx.lineTo(tip,0);
-    ctx.lineTo(0,1.55*scale);
-    ctx.fill();
+    const distance=scale*(2.85+.42*Math.sin(time*.003))*(.72+.32*turn);
+    haze(reach*.22,14*scale,7*scale,.53);
+    haze(reach*.60,22*scale,9*scale,.29);
+    ribbon(0,reach,1.42*scale,-distance*.66,1);
+    ribbon(Math.min(reach*.18,scale*(3+flow*4)),reach*1.06,1.24*scale,distance,.92);
     ctx.restore();
     return true;
   }

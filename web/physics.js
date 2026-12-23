@@ -683,5 +683,5 @@
     };
   }
 
-  window.TriBodyPhysics = { createEngine, IDS, TRAIL_MAX };
+  window.TriBodyPhysics = { createEngine, IDS, TRAIL_MAX, FIG8_PERIOD };
 })();

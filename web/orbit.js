@@ -262,8 +262,12 @@
 
       // 3D Observatory camera state
       let cameraGoal=null;
-      let yaw = options.standalone ? -.34 : 1.1;
-      let pitch = options.standalone ? .34 : .5;
+      // Direct links, switching and reset should open the same view.
+      function cameraFor(regime) {
+        return !options.standalone && regime==='chaos'
+          ? {yaw:1.1,pitch:.5} : {yaw:-.34,pitch:.34};
+      }
+      let {yaw,pitch}=cameraFor(physics?.getRegime());
       let zoom = 1.0;
       let targetZoom = 1.0;
       let panX = 0;
@@ -759,11 +763,13 @@
             }
           }
 
-          // A projected velocity gives the current heading even between trail samples.
+          // Keep tail length tied to orbital motion at 1x. Zoom and playback
+          // speed should not collapse a long straight into a short spark.
           const ahead=project(b.pos.map((x,k)=>x+b.vel[k]*.01),w,h);
+          const projectedSpeed=100*Math.hypot(ahead.x-head.x,ahead.y-head.y);
+          const speed=projectedSpeed*referenceRate(physics.getRegime())/scale;
           const hasTip=scene.silk(projX,projY,first,count-1,head,m.color,bIdx,
-            Math.hypot(...b.vel), scale,
-            reducedMotion ? 0 : clock,focusMult,ahead);
+            speed,scale,reducedMotion ? 0 : clock,focusMult,tempo);
           if(!hasTip) scene.glint(head.x,head.y,m.color,scale,focusMult);
           // Pass 2: Clamped speed-modulated slingshot flare (alpha <= 0.55, width <= 2.4px)
           const flareStart = first + Math.floor((count - first) * 0.32);
@@ -1721,9 +1727,7 @@
 
       function resetView() {
         cameraGoal=null;
-        const wide=!options.standalone && physics?.getRegime()==='chaos';
-        yaw = wide ? 1.1 : -.34;
-        pitch = wide ? .5 : .34;
+        ({yaw,pitch}=cameraFor(physics?.getRegime()));
         framing = 1;
         zoom = 1.0;
         targetZoom = 1.0;
@@ -1743,8 +1747,7 @@
         if (!options.standalone) {
           if (reducedMotion) resetView();
           else {
-            const wide=btn.dataset.regime==='chaos';
-            cameraGoal={yaw:wide?1.1:-.34,pitch:wide ? .5:.34};
+            cameraGoal=cameraFor(btn.dataset.regime);
             velocity=tiltVelocity=0;
           }
         }
@@ -1872,7 +1875,13 @@
         return !root.isConnected || document.hidden || !isInView || stage.clientWidth === 0 || stage.clientHeight === 0;
       }
 
-      let playbackRate = options.standalone ? .82 : .68;
+      // 03C uses a 1.54 second phase unit at 1x. Match the preview lap
+      // without changing the physical period or the relay / UI clock.
+      const tempo = .6;
+      const referenceRate = regime => regime === 'stable'
+        ? window.TriBodyPhysics.FIG8_PERIOD / (2*Math.PI*1.54)
+        : (options.standalone ? .82 : .68);
+      let playbackRate = tempo;
       function targetFrameMs() {
         if (!options.standalone && reducedMotion && previewStart===null && !pulse && !pending.length) return 1000;
         if (!options.standalone) return windowFocused ? 16 : 50;
@@ -1954,9 +1963,9 @@
             yaw += simDt * 0.0175;
           }
           if (physics && (options.standalone || !reducedMotion)) {
-            const speed=options.standalone ? .82 : hoveredId ? .12 : .68;
+            const speed = !options.standalone && hoveredId ? .12 : tempo;
             playbackRate += (speed-playbackRate)*(1-Math.exp(-simDt*8));
-            physics.step(simDt*playbackRate, {reducedMotion});
+            physics.step(simDt*playbackRate*referenceRate(physics.getRegime()), {reducedMotion});
           }
           dirty = true;
         }
